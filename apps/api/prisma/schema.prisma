@@ -1,0 +1,948 @@
+// Schéma de données de ChantierFacile (multi-entreprise).
+//
+// Conventions :
+// - Toute table métier porte : id (UUID v7 généré sur le téléphone), company_id, created_at,
+//   updated_at, deleted_at (suppression logique), created_by et server_seq (curseur de synchro).
+// - Les montants sont des entiers FCFA (BIGINT) : jamais de décimales.
+// - Les quantités sont en DECIMAL(14,3), les pourcentages en DECIMAL(5,2).
+// - Les jours métier (pointage, mouvement de stock…) sont des DATE sans heure.
+// - Les références vers une photo ne sont PAS des clés étrangères : l'enregistrement métier
+//   ne doit jamais dépendre de l'arrivée de la photo (envoyée à part, parfois bien plus tard).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Énumérations
+// ---------------------------------------------------------------------------
+
+enum Role {
+  owner
+  manager
+  foreman
+  accountant
+  viewer
+}
+
+enum ProjectStatus {
+  preparation
+  en_cours
+  suspendu
+  termine
+}
+
+enum PayType {
+  journalier
+  mensuel
+  tacheron
+}
+
+enum AttendanceStatus {
+  present
+  demi_journee
+  absent
+  retard
+}
+
+enum PayPeriodStatus {
+  ouverte
+  cloturee
+  payee
+}
+
+enum PaymentMethod {
+  especes
+  wave
+  orange_money
+  virement
+  cheque
+}
+
+enum MaterialUnit {
+  sac
+  tonne
+  m3
+  barre
+  unite
+  litre
+  m2
+}
+
+enum StockMovementType {
+  entree
+  sortie
+  ajustement
+}
+
+enum Weather {
+  ensoleille
+  nuageux
+  pluie
+}
+
+enum PhotoUploadStatus {
+  en_attente
+  envoyee
+  erreur
+}
+
+enum StatementStatus {
+  brouillon
+  emise
+  payee_partiellement
+  payee
+}
+
+enum ExpenseCategory {
+  materiaux
+  main_oeuvre
+  location_engins
+  transport
+  sous_traitance
+  divers
+}
+
+enum PunchItemStatus {
+  ouverte
+  en_cours
+  levee
+}
+
+enum MutationOp {
+  create
+  update
+  delete
+}
+
+enum MutationStatus {
+  applied
+  merged
+  rejected
+}
+
+// ---------------------------------------------------------------------------
+// Entreprise, utilisateurs, sessions
+// ---------------------------------------------------------------------------
+
+model Company {
+  id      String  @id @db.Uuid
+  name    String
+  ninea   String?
+  address String?
+  logoKey String? @map("logo_key")
+
+  // Paramètres : valeurs par défaut À VALIDER (docs/ASSUMPTIONS.md), toutes modifiables.
+  currency             String  @default("XOF")
+  vatRate              Decimal @default(18) @map("vat_rate") @db.Decimal(5, 2)
+  retentionRate        Decimal @default(5) @map("retention_rate") @db.Decimal(5, 2)
+  advanceRate          Decimal @default(0) @map("advance_rate") @db.Decimal(5, 2)
+  overtimeMultiplier   Decimal @default(1.15) @map("overtime_multiplier") @db.Decimal(4, 2)
+  hoursPerDay          Decimal @default(8) @map("hours_per_day") @db.Decimal(4, 2)
+  payPeriodDays        Int     @default(7) @map("pay_period_days")
+  budgetAlertThreshold Decimal @default(10) @map("budget_alert_threshold") @db.Decimal(5, 2)
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  syncState          SyncState?
+  users              User[]
+  refreshTokens      RefreshToken[]
+  projects           Project[]
+  projectMembers     ProjectMember[]
+  lots               Lot[]
+  workers            Worker[]
+  projectWorkers     ProjectWorker[]
+  attendances        Attendance[]
+  advances           Advance[]
+  payPeriods         PayPeriod[]
+  payLines           PayLine[]
+  suppliers          Supplier[]
+  materials          Material[]
+  stockMovements     StockMovement[]
+  dailyReports       DailyReport[]
+  photos             Photo[]
+  progressEntries    ProgressEntry[]
+  progressStatements ProgressStatement[]
+  statementLines     StatementLine[]
+  expenses           Expense[]
+  budgets            Budget[]
+  clientPayments     ClientPayment[]
+  punchItems         PunchItem[]
+  auditLogs          AuditLog[]
+  syncMutations      SyncMutation[]
+
+  @@map("companies")
+}
+
+/// Compteur de synchronisation par entreprise.
+/// Chaque écriture métier incrémente `last_seq` dans SA transaction : le verrou de ligne
+/// garantit que l'ordre des numéros est l'ordre des validations (aucun changement « sauté »).
+model SyncState {
+  companyId String  @id @map("company_id") @db.Uuid
+  lastSeq   BigInt  @default(0) @map("last_seq")
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("sync_state")
+}
+
+model User {
+  id           String  @id @db.Uuid
+  companyId    String  @map("company_id") @db.Uuid
+  name         String
+  /// Identifiant de connexion, au format international (+221…). Unique sur toute la plateforme.
+  phone        String  @unique
+  email        String?
+  passwordHash String  @map("password_hash")
+  role         Role
+  active       Boolean @default(true)
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+
+  company       Company         @relation(fields: [companyId], references: [id])
+  refreshTokens RefreshToken[]
+  memberships   ProjectMember[]
+
+  @@index([companyId])
+  @@map("users")
+}
+
+/// Session d'un appareil. Seule l'empreinte SHA-256 du jeton de rafraîchissement est stockée.
+/// Révoquer une ligne = déconnecter l'appareil à distance.
+/// Pas de rotation du jeton : sur un réseau instable, une réponse perdue déconnecterait
+/// l'utilisateur à tort. L'expiration est glissante (repoussée à chaque utilisation).
+model RefreshToken {
+  id         String    @id @db.Uuid
+  companyId  String    @map("company_id") @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  deviceId   String    @map("device_id")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id])
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// ---------------------------------------------------------------------------
+// Chantiers, lots, équipe
+// ---------------------------------------------------------------------------
+
+model Project {
+  id             String        @id @db.Uuid
+  companyId      String        @map("company_id") @db.Uuid
+  name           String
+  clientName     String?       @map("client_name")
+  address        String?
+  latitude       Float?
+  longitude      Float?
+  plannedStart   DateTime?     @map("planned_start") @db.Date
+  plannedEnd     DateTime?     @map("planned_end") @db.Date
+  /// Montant du marché HT (FCFA).
+  contractAmount BigInt        @default(0) @map("contract_amount")
+  /// Budget interne (FCFA).
+  internalBudget BigInt?       @map("internal_budget")
+  status         ProjectStatus @default(preparation)
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company            Company             @relation(fields: [companyId], references: [id])
+  members            ProjectMember[]
+  lots               Lot[]
+  projectWorkers     ProjectWorker[]
+  attendances        Attendance[]
+  payPeriods         PayPeriod[]
+  stockMovements     StockMovement[]
+  dailyReports       DailyReport[]
+  photos             Photo[]
+  progressStatements ProgressStatement[]
+  expenses           Expense[]
+  budgets            Budget[]
+  clientPayments     ClientPayment[]
+  punchItems         PunchItem[]
+
+  @@index([companyId, serverSeq])
+  @@map("projects")
+}
+
+model ProjectMember {
+  id        String @id @db.Uuid
+  companyId String @map("company_id") @db.Uuid
+  projectId String @map("project_id") @db.Uuid
+  userId    String @map("user_id") @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company Company @relation(fields: [companyId], references: [id])
+  project Project @relation(fields: [projectId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@unique([projectId, userId])
+  @@index([companyId, serverSeq])
+  @@map("project_members")
+}
+
+model Lot {
+  id        String  @id @db.Uuid
+  companyId String  @map("company_id") @db.Uuid
+  projectId String  @map("project_id") @db.Uuid
+  name      String
+  /// Montant du lot HT (FCFA).
+  amount    BigInt  @default(0)
+  /// Ordre d'affichage.
+  position  Int     @default(0)
+  /// Poids dans l'avancement global du chantier.
+  weight    Decimal @default(1) @db.Decimal(8, 3)
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company         Company         @relation(fields: [companyId], references: [id])
+  project         Project         @relation(fields: [projectId], references: [id])
+  attendances     Attendance[]
+  stockMovements  StockMovement[]
+  photos          Photo[]
+  progressEntries ProgressEntry[]
+  statementLines  StatementLine[]
+  expenses        Expense[]
+  punchItems      PunchItem[]
+
+  @@index([companyId, serverSeq])
+  @@index([projectId])
+  @@map("lots")
+}
+
+// ---------------------------------------------------------------------------
+// Ouvriers, pointage, paie chantier
+// ---------------------------------------------------------------------------
+
+model Worker {
+  id                String  @id @db.Uuid
+  companyId         String  @map("company_id") @db.Uuid
+  name              String
+  phone             String?
+  /// Poste : maçon, ferrailleur, manœuvre, coffreur…
+  trade             String?
+  payType           PayType @default(journalier) @map("pay_type")
+  /// Taux journalier (FCFA). Jamais envoyé au chef de chantier.
+  dailyRate         BigInt  @default(0) @map("daily_rate")
+  /// Numéro de pièce d'identité chiffré (AES-256-GCM). Jamais synchronisé vers les téléphones.
+  idNumberEncrypted String? @map("id_number_encrypted")
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company        Company         @relation(fields: [companyId], references: [id])
+  projectWorkers ProjectWorker[]
+  attendances    Attendance[]
+  advances       Advance[]
+  payLines       PayLine[]
+
+  @@index([companyId, serverSeq])
+  @@map("workers")
+}
+
+/// Affectation d'un ouvrier à un chantier (alimente l'écran « Pointage du jour »).
+model ProjectWorker {
+  id        String @id @db.Uuid
+  companyId String @map("company_id") @db.Uuid
+  projectId String @map("project_id") @db.Uuid
+  workerId  String @map("worker_id") @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company Company @relation(fields: [companyId], references: [id])
+  project Project @relation(fields: [projectId], references: [id])
+  worker  Worker  @relation(fields: [workerId], references: [id])
+
+  @@unique([projectId, workerId])
+  @@index([companyId, serverSeq])
+  @@map("project_workers")
+}
+
+model Attendance {
+  id            String           @id @db.Uuid
+  companyId     String           @map("company_id") @db.Uuid
+  projectId     String           @map("project_id") @db.Uuid
+  workerId      String           @map("worker_id") @db.Uuid
+  date          DateTime         @db.Date
+  status        AttendanceStatus
+  overtimeHours Decimal          @default(0) @map("overtime_hours") @db.Decimal(4, 2)
+  lotId         String?          @map("lot_id") @db.Uuid
+  /// Vrai si deux saisies contradictoires ont été fusionnées : à vérifier par un responsable.
+  needsReview   Boolean          @default(false) @map("needs_review")
+  /// Validation par le conducteur de travaux : verrouille le pointage.
+  validatedAt   DateTime?        @map("validated_at") @db.Timestamptz(3)
+  validatedBy   String?          @map("validated_by") @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  /// « Saisi par ».
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company Company @relation(fields: [companyId], references: [id])
+  project Project @relation(fields: [projectId], references: [id])
+  worker  Worker  @relation(fields: [workerId], references: [id])
+  lot     Lot?    @relation(fields: [lotId], references: [id])
+
+  // Un seul pointage par ouvrier, par chantier et par jour.
+  @@unique([workerId, projectId, date])
+  @@index([companyId, serverSeq])
+  @@index([projectId, date])
+  @@map("attendances")
+}
+
+/// Avance sur salaire.
+model Advance {
+  id        String   @id @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  workerId  String   @map("worker_id") @db.Uuid
+  projectId String?  @map("project_id") @db.Uuid
+  amount    BigInt
+  date      DateTime @db.Date
+  reason    String?
+  /// Ligne de paie sur laquelle l'avance a été déduite.
+  payLineId String?  @map("pay_line_id") @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company Company  @relation(fields: [companyId], references: [id])
+  worker  Worker   @relation(fields: [workerId], references: [id])
+  payLine PayLine? @relation(fields: [payLineId], references: [id])
+
+  @@index([companyId, serverSeq])
+  @@index([workerId, date])
+  @@map("advances")
+}
+
+model PayPeriod {
+  id        String          @id @db.Uuid
+  companyId String          @map("company_id") @db.Uuid
+  projectId String          @map("project_id") @db.Uuid
+  startDate DateTime        @map("start_date") @db.Date
+  endDate   DateTime        @map("end_date") @db.Date
+  status    PayPeriodStatus @default(ouverte)
+  closedAt  DateTime?       @map("closed_at") @db.Timestamptz(3)
+  closedBy  String?         @map("closed_by") @db.Uuid
+  /// Paramètres figés à la clôture (les changer ensuite ne modifie pas une paie clôturée).
+  overtimeMultiplier Decimal? @map("overtime_multiplier") @db.Decimal(4, 2)
+  hoursPerDay        Decimal? @map("hours_per_day") @db.Decimal(4, 2)
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company Company   @relation(fields: [companyId], references: [id])
+  project Project   @relation(fields: [projectId], references: [id])
+  lines   PayLine[]
+
+  @@index([companyId, serverSeq])
+  @@index([projectId, startDate])
+  @@map("pay_periods")
+}
+
+model PayLine {
+  id               String         @id @db.Uuid
+  companyId        String         @map("company_id") @db.Uuid
+  payPeriodId      String         @map("pay_period_id") @db.Uuid
+  workerId         String         @map("worker_id") @db.Uuid
+  /// Jours travaillés (une demi-journée compte 0,5).
+  daysWorked       Decimal        @default(0) @map("days_worked") @db.Decimal(5, 2)
+  overtimeHours    Decimal        @default(0) @map("overtime_hours") @db.Decimal(6, 2)
+  /// Taux journalier figé au moment de la clôture.
+  dailyRate        BigInt         @default(0) @map("daily_rate")
+  gross            BigInt         @default(0)
+  advancesDeducted BigInt         @default(0) @map("advances_deducted")
+  net              BigInt         @default(0)
+  paymentMethod    PaymentMethod? @map("payment_method")
+  paymentReference String?        @map("payment_reference")
+  paidAt           DateTime?      @map("paid_at") @db.Timestamptz(3)
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company   Company   @relation(fields: [companyId], references: [id])
+  payPeriod PayPeriod @relation(fields: [payPeriodId], references: [id])
+  worker    Worker    @relation(fields: [workerId], references: [id])
+  advances  Advance[]
+
+  @@unique([payPeriodId, workerId])
+  @@index([companyId, serverSeq])
+  @@map("pay_lines")
+}
+
+// ---------------------------------------------------------------------------
+// Matériaux et stock
+// ---------------------------------------------------------------------------
+
+model Supplier {
+  id        String  @id @db.Uuid
+  companyId String  @map("company_id") @db.Uuid
+  name      String
+  phone     String?
+  notes     String?
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company        Company         @relation(fields: [companyId], references: [id])
+  stockMovements StockMovement[]
+  expenses       Expense[]
+
+  @@index([companyId, serverSeq])
+  @@map("suppliers")
+}
+
+model Material {
+  id              String       @id @db.Uuid
+  companyId       String       @map("company_id") @db.Uuid
+  name            String
+  unit            MaterialUnit
+  /// Prix indicatif à l'unité (FCFA).
+  indicativePrice BigInt?      @map("indicative_price")
+  /// Seuil d'alerte de stock.
+  alertThreshold  Decimal?     @map("alert_threshold") @db.Decimal(14, 3)
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company        Company         @relation(fields: [companyId], references: [id])
+  stockMovements StockMovement[]
+
+  @@index([companyId, serverSeq])
+  @@map("materials")
+}
+
+model StockMovement {
+  id             String            @id @db.Uuid
+  companyId      String            @map("company_id") @db.Uuid
+  projectId      String            @map("project_id") @db.Uuid
+  materialId     String            @map("material_id") @db.Uuid
+  type           StockMovementType
+  /// Toujours positive pour une entrée ou une sortie ; signée pour un ajustement d'inventaire.
+  quantity       Decimal           @db.Decimal(14, 3)
+  /// Prix unitaire (FCFA), pour les entrées.
+  unitPrice      BigInt?           @map("unit_price")
+  supplierId     String?           @map("supplier_id") @db.Uuid
+  /// Lot concerné, pour les sorties.
+  lotId          String?           @map("lot_id") @db.Uuid
+  /// Numéro du bon de livraison.
+  voucherNumber  String?           @map("voucher_number")
+  /// Photo du bon (référence souple vers photos.id).
+  voucherPhotoId String?           @map("voucher_photo_id") @db.Uuid
+  date           DateTime          @db.Date
+  note           String?
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company  Company   @relation(fields: [companyId], references: [id])
+  project  Project   @relation(fields: [projectId], references: [id])
+  material Material  @relation(fields: [materialId], references: [id])
+  supplier Supplier? @relation(fields: [supplierId], references: [id])
+  lot      Lot?      @relation(fields: [lotId], references: [id])
+
+  @@index([companyId, serverSeq])
+  @@index([projectId, materialId, date])
+  @@map("stock_movements")
+}
+
+// ---------------------------------------------------------------------------
+// Journal de chantier et photos
+// ---------------------------------------------------------------------------
+
+model DailyReport {
+  id               String   @id @db.Uuid
+  companyId        String   @map("company_id") @db.Uuid
+  projectId        String   @map("project_id") @db.Uuid
+  date             DateTime @db.Date
+  weather          Weather?
+  /// Effectif : calculé depuis les pointages, modifiable.
+  headcount        Int?
+  workDone         String?  @map("work_done")
+  equipmentPresent String?  @map("equipment_present")
+  incidents        String?
+  visitors         String?
+  observations     String?
+  /// Signature (référence souple vers photos.id).
+  signaturePhotoId String?  @map("signature_photo_id") @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company Company @relation(fields: [companyId], references: [id])
+  project Project @relation(fields: [projectId], references: [id])
+  photos  Photo[]
+
+  @@unique([projectId, date])
+  @@index([companyId, serverSeq])
+  @@map("daily_reports")
+}
+
+model Photo {
+  id              String            @id @db.Uuid
+  companyId       String            @map("company_id") @db.Uuid
+  projectId       String            @map("project_id") @db.Uuid
+  lotId           String?           @map("lot_id") @db.Uuid
+  dailyReportId   String?           @map("daily_report_id") @db.Uuid
+  /// Réserve et relevé d'avancement : références souples (créés hors ligne, ordre d'arrivée libre).
+  punchItemId     String?           @map("punch_item_id") @db.Uuid
+  progressEntryId String?           @map("progress_entry_id") @db.Uuid
+  caption         String?
+  /// Date de prise de vue (horloge du téléphone).
+  takenAt         DateTime          @map("taken_at") @db.Timestamptz(3)
+  latitude        Float?
+  longitude       Float?
+  /// Clé de l'objet dans le stockage S3.
+  storageKey      String?           @map("storage_key")
+  uploadStatus    PhotoUploadStatus @default(en_attente) @map("upload_status")
+  sizeBytes       Int?              @map("size_bytes")
+  width           Int?
+  height          Int?
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company     Company      @relation(fields: [companyId], references: [id])
+  project     Project      @relation(fields: [projectId], references: [id])
+  lot         Lot?         @relation(fields: [lotId], references: [id])
+  dailyReport DailyReport? @relation(fields: [dailyReportId], references: [id])
+
+  @@index([companyId, serverSeq])
+  @@index([projectId, takenAt])
+  @@map("photos")
+}
+
+// ---------------------------------------------------------------------------
+// Avancement et situations de travaux
+// ---------------------------------------------------------------------------
+
+model ProgressEntry {
+  id        String   @id @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  lotId     String   @map("lot_id") @db.Uuid
+  date      DateTime @db.Date
+  /// Pourcentage d'avancement CUMULÉ du lot (0 à 100).
+  percent   Decimal  @db.Decimal(5, 2)
+  note      String?
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company Company @relation(fields: [companyId], references: [id])
+  lot     Lot     @relation(fields: [lotId], references: [id])
+
+  @@index([companyId, serverSeq])
+  @@index([lotId, date])
+  @@map("progress_entries")
+}
+
+/// Situation de travaux.
+model ProgressStatement {
+  id          String          @id @db.Uuid
+  companyId   String          @map("company_id") @db.Uuid
+  projectId   String          @map("project_id") @db.Uuid
+  /// Numéro d'ordre de la situation sur le chantier (1, 2, 3…).
+  number      Int
+  date        DateTime        @db.Date
+  periodStart DateTime?       @map("period_start") @db.Date
+  periodEnd   DateTime?       @map("period_end") @db.Date
+  status      StatementStatus @default(brouillon)
+  /// Situation rectifiée par celle-ci, le cas échéant.
+  correctsId  String?         @map("corrects_id") @db.Uuid
+
+  // Taux figés à l'émission : modifier les paramètres ne change pas une situation émise.
+  vatRate       Decimal @map("vat_rate") @db.Decimal(5, 2)
+  retentionRate Decimal @map("retention_rate") @db.Decimal(5, 2)
+  advanceRate   Decimal @map("advance_rate") @db.Decimal(5, 2)
+
+  /// Travaux cumulés HT à la date de la situation.
+  cumulativeAmount  BigInt @default(0) @map("cumulative_amount")
+  /// Travaux cumulés HT à la situation précédente.
+  previousAmount    BigInt @default(0) @map("previous_amount")
+  /// Travaux de la période HT (cumulé − précédent).
+  periodAmount      BigInt @default(0) @map("period_amount")
+  retentionAmount   BigInt @default(0) @map("retention_amount")
+  /// Remboursement de l'avance de démarrage.
+  advanceRepayment  BigInt @default(0) @map("advance_repayment")
+  totalExclTax      BigInt @default(0) @map("total_excl_tax")
+  vatAmount         BigInt @default(0) @map("vat_amount")
+  netPayable        BigInt @default(0) @map("net_payable")
+
+  issuedAt DateTime? @map("issued_at") @db.Timestamptz(3)
+  issuedBy String?   @map("issued_by") @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company  Company         @relation(fields: [companyId], references: [id])
+  project  Project         @relation(fields: [projectId], references: [id])
+  lines    StatementLine[]
+  payments ClientPayment[]
+
+  @@unique([projectId, number])
+  @@index([companyId, serverSeq])
+  @@map("progress_statements")
+}
+
+model StatementLine {
+  id              String  @id @db.Uuid
+  companyId       String  @map("company_id") @db.Uuid
+  statementId     String  @map("statement_id") @db.Uuid
+  lotId           String  @map("lot_id") @db.Uuid
+  /// Montant du marché du lot HT, figé à l'émission.
+  lotAmount       BigInt  @map("lot_amount")
+  /// % cumulé actuel.
+  percentCurrent  Decimal @map("percent_current") @db.Decimal(5, 2)
+  /// % cumulé de la situation précédente.
+  percentPrevious Decimal @map("percent_previous") @db.Decimal(5, 2)
+  /// Montant cumulé = marché du lot × % cumulé.
+  amountCurrent   BigInt  @map("amount_current")
+  amountPrevious  BigInt  @map("amount_previous")
+  /// Montant de la période = cumulé actuel − cumulé précédent.
+  amountPeriod    BigInt  @map("amount_period")
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company   Company           @relation(fields: [companyId], references: [id])
+  statement ProgressStatement @relation(fields: [statementId], references: [id])
+  lot       Lot               @relation(fields: [lotId], references: [id])
+
+  @@unique([statementId, lotId])
+  @@index([companyId, serverSeq])
+  @@map("statement_lines")
+}
+
+// ---------------------------------------------------------------------------
+// Dépenses, budget, encaissements
+// ---------------------------------------------------------------------------
+
+model Expense {
+  id             String          @id @db.Uuid
+  companyId      String          @map("company_id") @db.Uuid
+  projectId      String          @map("project_id") @db.Uuid
+  category       ExpenseCategory
+  amount         BigInt
+  date           DateTime        @db.Date
+  supplierId     String?         @map("supplier_id") @db.Uuid
+  lotId          String?         @map("lot_id") @db.Uuid
+  /// Justificatif (référence souple vers photos.id).
+  receiptPhotoId String?         @map("receipt_photo_id") @db.Uuid
+  paymentMethod  PaymentMethod?  @map("payment_method")
+  description    String?
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company  Company   @relation(fields: [companyId], references: [id])
+  project  Project   @relation(fields: [projectId], references: [id])
+  supplier Supplier? @relation(fields: [supplierId], references: [id])
+  lot      Lot?      @relation(fields: [lotId], references: [id])
+
+  @@index([companyId, serverSeq])
+  @@index([projectId, date])
+  @@map("expenses")
+}
+
+model Budget {
+  id            String          @id @db.Uuid
+  companyId     String          @map("company_id") @db.Uuid
+  projectId     String          @map("project_id") @db.Uuid
+  category      ExpenseCategory
+  plannedAmount BigInt          @map("planned_amount")
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company Company @relation(fields: [companyId], references: [id])
+  project Project @relation(fields: [projectId], references: [id])
+
+  @@unique([projectId, category])
+  @@index([companyId, serverSeq])
+  @@map("budgets")
+}
+
+/// Encaissement reçu du client.
+model ClientPayment {
+  id          String         @id @db.Uuid
+  companyId   String         @map("company_id") @db.Uuid
+  projectId   String         @map("project_id") @db.Uuid
+  statementId String?        @map("statement_id") @db.Uuid
+  amount      BigInt
+  date        DateTime       @db.Date
+  method      PaymentMethod?
+  reference   String?
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company   Company            @relation(fields: [companyId], references: [id])
+  project   Project            @relation(fields: [projectId], references: [id])
+  statement ProgressStatement? @relation(fields: [statementId], references: [id])
+
+  @@index([companyId, serverSeq])
+  @@index([projectId, date])
+  @@map("client_payments")
+}
+
+// ---------------------------------------------------------------------------
+// Réserves
+// ---------------------------------------------------------------------------
+
+model PunchItem {
+  id            String          @id @db.Uuid
+  companyId     String          @map("company_id") @db.Uuid
+  projectId     String          @map("project_id") @db.Uuid
+  lotId         String?         @map("lot_id") @db.Uuid
+  description   String
+  location      String?
+  /// Photos avant / après (références souples vers photos.id).
+  beforePhotoId String?         @map("before_photo_id") @db.Uuid
+  afterPhotoId  String?         @map("after_photo_id") @db.Uuid
+  /// Responsable de la levée (texte libre : souvent un sous-traitant sans compte).
+  assignee      String?
+  dueDate       DateTime?       @map("due_date") @db.Date
+  status        PunchItemStatus @default(ouverte)
+  resolvedAt    DateTime?       @map("resolved_at") @db.Timestamptz(3)
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company Company @relation(fields: [companyId], references: [id])
+  project Project @relation(fields: [projectId], references: [id])
+  lot     Lot?    @relation(fields: [lotId], references: [id])
+
+  @@index([companyId, serverSeq])
+  @@index([projectId, status])
+  @@map("punch_items")
+}
+
+// ---------------------------------------------------------------------------
+// Audit et synchronisation
+// ---------------------------------------------------------------------------
+
+/// Journal d'audit des actions sensibles : qui, quoi, quand, avant / après.
+/// Table en ajout seul : aucune route ne modifie ni ne supprime ces lignes.
+model AuditLog {
+  id        String   @id @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  /// Exemple : « attendance.update_locked », « user.sessions_revoked ».
+  action    String
+  entity    String?
+  entityId  String?  @map("entity_id") @db.Uuid
+  before    Json?
+  after     Json?
+  deviceId  String?  @map("device_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@index([companyId, createdAt])
+  @@index([entity, entityId])
+  @@map("audit_log")
+}
+
+/// Registre des mutations reçues. `id` = mutationId du téléphone : c'est la clé d'idempotence.
+/// Rejouer une mutation déjà enregistrée renvoie le résultat stocké, sans rien réappliquer.
+model SyncMutation {
+  id              String         @id @db.Uuid
+  companyId       String         @map("company_id") @db.Uuid
+  userId          String         @map("user_id") @db.Uuid
+  deviceId        String         @map("device_id")
+  entity          String
+  entityId        String         @map("entity_id") @db.Uuid
+  op              MutationOp
+  payload         Json
+  clientTimestamp DateTime       @map("client_timestamp") @db.Timestamptz(3)
+  receivedAt      DateTime       @default(now()) @map("received_at") @db.Timestamptz(3)
+  status          MutationStatus
+  /// Résultat complet renvoyé au téléphone (rejoué tel quel en cas de renvoi).
+  result          Json
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@index([companyId, receivedAt])
+  @@index([entity, entityId])
+  @@map("sync_mutations")
+}

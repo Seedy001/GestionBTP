@@ -1,0 +1,97 @@
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import Fastify, { type FastifyInstance } from 'fastify';
+import { ZodError } from 'zod';
+import type { PrismaClient } from './db';
+import type { Env } from './env';
+import { AppError } from './lib/errors';
+import { authRoutes } from './modules/auth/routes';
+import { syncRoutes } from './modules/sync/routes';
+import { userRoutes } from './modules/users/routes';
+import { authPlugin } from './plugins/auth';
+
+export interface AppOptions {
+  env: Env;
+  prisma: PrismaClient;
+  /** Nombre de tentatives de connexion par minute et par adresse IP. */
+  loginRateLimit?: number;
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    prisma: PrismaClient;
+    env: Env;
+    loginRateLimit: number;
+  }
+}
+
+export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
+  const { env, prisma } = options;
+
+  const app = Fastify({
+    logger:
+      env.NODE_ENV === 'test'
+        ? false
+        : {
+            level: env.LOG_LEVEL,
+            // Jamais de donnée sensible dans les logs : les en-têtes d'authentification sont masqués
+            // et Fastify ne journalise pas le corps des requêtes.
+            redact: ['req.headers.authorization', 'req.headers.cookie'],
+            ...(env.NODE_ENV === 'development' ? { transport: { target: 'pino-pretty' } } : {}),
+          },
+    // Derrière un proxy (HTTPS terminé en amont) : nécessaire pour limiter par adresse IP réelle.
+    trustProxy: true,
+    bodyLimit: 1024 * 1024,
+  });
+
+  app.decorate('prisma', prisma);
+  app.decorate('env', env);
+  app.decorate('loginRateLimit', options.loginRateLimit ?? 10);
+
+  await app.register(helmet);
+  await app.register(cors, {
+    origin: env.CORS_ORIGINS,
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+  });
+  await app.register(rateLimit, {
+    max: 600,
+    timeWindow: '1 minute',
+    errorResponseBuilder: () => new AppError(429, 'rate_limited'),
+  });
+
+  // Format d'erreur unique : { error: { code, message? } }.
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof AppError) {
+      return reply
+        .status(error.statusCode)
+        .send({ error: { code: error.code, message: error.message } });
+    }
+    if (error instanceof ZodError) {
+      const message = error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+      return reply.status(400).send({ error: { code: 'validation', message } });
+    }
+    const status = (error as { statusCode?: number }).statusCode;
+    if (typeof status === 'number' && status >= 400 && status < 500) {
+      return reply.status(status).send({ error: { code: 'bad_request' } });
+    }
+    request.log.error({ err: error }, 'Erreur interne');
+    return reply.status(500).send({ error: { code: 'internal' } });
+  });
+
+  app.setNotFoundHandler((_request, reply) =>
+    reply.status(404).send({ error: { code: 'not_found' } }),
+  );
+
+  app.get('/health', async () => {
+    await prisma.$queryRaw`SELECT 1`;
+    return { status: 'ok' };
+  });
+
+  await app.register(authPlugin);
+  await app.register(authRoutes, { prefix: '/auth' });
+  await app.register(userRoutes, { prefix: '/users' });
+  await app.register(syncRoutes, { prefix: '/sync' });
+
+  return app;
+}

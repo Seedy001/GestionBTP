@@ -1,0 +1,128 @@
+import type {
+  Change,
+  MutationResult,
+  PullResponse,
+  PushRequest,
+  PushResponse,
+  RejectionCode,
+  SyncEntity,
+} from '@chantier/shared';
+import { type SyncTransport, TransportError } from '../src';
+
+interface StoredRow {
+  entity: SyncEntity;
+  id: string;
+  seq: number;
+  deleted: boolean;
+  data: Record<string, unknown>;
+}
+
+/**
+ * Faux serveur en mémoire pour tester le moteur client seul.
+ * Il respecte le protocole (idempotence par mutationId, curseur croissant) et sait simuler
+ * des pannes. Les vraies règles serveur sont testées dans apps/api.
+ */
+export class FakeServer implements SyncTransport {
+  readonly rows = new Map<string, StoredRow>();
+  readonly seen = new Map<string, MutationResult>();
+  /** Nombre de mutations réellement appliquées (hors rejeux). */
+  appliedCount = 0;
+  pushCalls = 0;
+  private seq = 0;
+
+  /** 'before' : la requête n'arrive pas. 'after' : le serveur applique mais la réponse se perd. */
+  failNextPush: 'before' | 'after' | null = null;
+  failNextPull = false;
+  /** Refuse définitivement les mutations de cette entité. */
+  rejectEntity: { entity: SyncEntity; code: RejectionCode } | null = null;
+  /** Simule un doublon logique : la création de cet identifiant est fusionnée dans `into`. */
+  mergeInto = new Map<string, string>();
+
+  async push(request: PushRequest): Promise<PushResponse> {
+    this.pushCalls += 1;
+    if (this.failNextPush === 'before') {
+      this.failNextPush = null;
+      throw new TransportError('network');
+    }
+
+    const results = request.mutations.map((m): MutationResult => {
+      const prior = this.seen.get(m.mutationId);
+      if (prior) return prior;
+
+      let result: MutationResult;
+      if (this.rejectEntity?.entity === m.entity) {
+        result = {
+          mutationId: m.mutationId,
+          status: 'rejected',
+          error: { code: this.rejectEntity.code },
+        };
+      } else {
+        const targetId = this.mergeInto.get(m.entityId) ?? m.entityId;
+        const key = `${m.entity}:${targetId}`;
+        const existing = this.rows.get(key);
+        const seq = ++this.seq;
+        this.appliedCount += 1;
+        this.rows.set(key, {
+          entity: m.entity,
+          id: targetId,
+          seq,
+          deleted: m.op === 'delete',
+          data: {
+            ...existing?.data,
+            ...m.payload,
+            id: targetId,
+            serverSeq: seq,
+            deletedAt: m.op === 'delete' ? m.clientTimestamp : null,
+          },
+        });
+        result =
+          targetId === m.entityId
+            ? { mutationId: m.mutationId, status: 'applied', serverSeq: seq }
+            : { mutationId: m.mutationId, status: 'merged', canonicalId: targetId, serverSeq: seq };
+      }
+      this.seen.set(m.mutationId, result);
+      return result;
+    });
+
+    if (this.failNextPush === 'after') {
+      this.failNextPush = null;
+      throw new TransportError('network');
+    }
+    return { results };
+  }
+
+  async pull(cursor: number, limit: number): Promise<PullResponse> {
+    if (this.failNextPull) {
+      this.failNextPull = false;
+      throw new TransportError('network');
+    }
+    const all = [...this.rows.values()].filter((r) => r.seq > cursor).sort((a, b) => a.seq - b.seq);
+    const page = all.slice(0, limit);
+    const changes: Change[] = page.map((r) => ({
+      entity: r.entity,
+      id: r.id,
+      serverSeq: r.seq,
+      deleted: r.deleted,
+      data: r.data,
+    }));
+    const hasMore = all.length > limit;
+    return {
+      changes,
+      nextCursor: hasMore ? page[page.length - 1]!.seq : this.seq,
+      hasMore,
+    };
+  }
+
+  /** Écriture faite par « un autre téléphone ». */
+  remoteWrite(entity: SyncEntity, id: string, data: Record<string, unknown>): void {
+    const key = `${entity}:${id}`;
+    const seq = ++this.seq;
+    this.rows.set(key, {
+      entity,
+      id,
+      seq,
+      deleted: false,
+      data: { ...this.rows.get(key)?.data, ...data, id, serverSeq: seq, deletedAt: null },
+    });
+  }
+}

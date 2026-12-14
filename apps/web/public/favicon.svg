@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#1c1917"/>
+  <!-- Casque de chantier -->
+  <path d="M112 318c0-80 64-146 144-146s144 66 144 146z" fill="#f59e0b"/>
+  <rect x="232" y="150" width="48" height="120" rx="14" fill="#fbbf24"/>
+  <rect x="84" y="318" width="344" height="46" rx="23" fill="#f59e0b"/>
+</svg>

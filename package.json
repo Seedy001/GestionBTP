@@ -1,0 +1,33 @@
+{
+  "name": "chantierfacile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Gestion de chantier offline-first pour les PME du BTP au Sénégal",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @chantier/api --filter @chantier/web dev",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lint": "eslint . && pnpm -r typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "pnpm --filter @chantier/api db:generate",
+    "db:migrate": "pnpm --filter @chantier/api db:migrate",
+    "db:seed": "pnpm --filter @chantier/api db:seed",
+    "db:test:prepare": "pnpm --filter @chantier/api db:test:prepare",
+    "e2e": "pnpm --filter @chantier/web e2e"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "eslint": "^10.0.0",
+    "eslint-plugin-react-hooks": "^7.1.0",
+    "globals": "^17.0.0",
+    "prettier": "^3.6.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.46.0"
+  }
+}

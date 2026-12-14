@@ -1,0 +1,14 @@
+packages:
+  - apps/*
+  - packages/*
+
+# pnpm 10 bloque les scripts d'installation par défaut : on n'autorise que le strict nécessaire.
+onlyBuiltDependencies:
+  - argon2
+  - esbuild
+
+# Prisma télécharge son moteur de migration à la première utilisation : son script
+# d'installation n'est pas nécessaire.
+ignoredBuiltDependencies:
+  - '@prisma/engines'
+  - prisma

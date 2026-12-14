@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+dist
+dev-dist
+apps/api/src/generated
+apps/api/prisma/migrations
+apps/web/test-results
+apps/web/playwright-report

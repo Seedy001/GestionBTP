@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DATABASE_URL: postgresql://chantier:chantier@localhost:5432/chantierfacile
+  TEST_DATABASE_URL: postgresql://chantier:chantier@localhost:5432/chantierfacile_test
+  JWT_SECRET: ci-only-secret-0123456789-abcdefghijklmnop
+  FIELD_ENCRYPTION_KEY: BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=
+  ALLOW_REGISTRATION: 'true'
+
+jobs:
+  verify:
+    name: Lint, tests, build
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: chantier
+          POSTGRES_PASSWORD: chantier
+          POSTGRES_DB: chantierfacile
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U chantier" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm db:migrate
+      - run: pnpm db:test:prepare
+      - run: pnpm test
+      - run: pnpm build
+      - name: Budget de bundle (< 300 Ko gzip)
+        run: pnpm --filter @chantier/web bundle:check
+
+  e2e:
+    name: Scénarios hors ligne (Playwright)
+    runs-on: ubuntu-latest
+    needs: verify
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: chantier
+          POSTGRES_PASSWORD: chantier
+          POSTGRES_DB: chantierfacile
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U chantier" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - run: pnpm --filter @chantier/web exec playwright install --with-deps chromium
+      - run: pnpm e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report

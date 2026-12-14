@@ -1,0 +1,175 @@
+{
+  "app": {
+    "name": "ChantierFacile",
+    "tagline": "Votre chantier, même sans réseau"
+  },
+  "nav": {
+    "label": "Navigation principale",
+    "today": "Aujourd'hui",
+    "projects": "Chantiers",
+    "stock": "Stock",
+    "finances": "Finances",
+    "more": "Plus"
+  },
+  "common": {
+    "back": "Retour",
+    "cancel": "Annuler",
+    "confirm": "Confirmer",
+    "retry": "Réessayer",
+    "soon": "Bientôt",
+    "loading": "Chargement…"
+  },
+  "roles": {
+    "owner": "Patron",
+    "manager": "Conducteur de travaux",
+    "foreman": "Chef de chantier",
+    "accountant": "Comptable",
+    "viewer": "Client"
+  },
+  "login": {
+    "title": "Connexion",
+    "phone": "Numéro de téléphone",
+    "phoneHint": "Exemple : 77 123 45 67",
+    "password": "Mot de passe",
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
+    "submit": "Se connecter",
+    "submitting": "Connexion…",
+    "expired": "Votre session a expiré. Reconnectez-vous : vos saisies sont conservées sur ce téléphone.",
+    "errors": {
+      "invalid_phone": "Ce numéro de téléphone n'est pas valide.",
+      "required": "Ce champ est obligatoire.",
+      "invalid_credentials": "Numéro ou mot de passe incorrect.",
+      "rate_limited": "Trop d'essais. Attendez une minute puis réessayez.",
+      "network": "Pas de réseau. La première connexion a besoin d'Internet.",
+      "viewer_not_supported": "L'accès client arrivera dans une prochaine version.",
+      "pending_other_account_one": "Ce téléphone garde {{count}} saisie non envoyée d'un autre compte. Reconnectez-vous avec ce compte pour l'envoyer.",
+      "pending_other_account_other": "Ce téléphone garde {{count}} saisies non envoyées d'un autre compte. Reconnectez-vous avec ce compte pour les envoyer.",
+      "unknown": "Connexion impossible pour le moment. Réessayez."
+    }
+  },
+  "sync": {
+    "synced": "Tout est synchronisé",
+    "syncing": "Synchronisation…",
+    "pending_one": "{{count}} élément en attente",
+    "pending_other": "{{count}} éléments en attente",
+    "offline": "Hors ligne",
+    "offlinePending_one": "Hors ligne · {{count}} élément en attente",
+    "offlinePending_other": "Hors ligne · {{count}} éléments en attente",
+    "error": "Erreur, appuyez pour réessayer",
+    "neverSynced": "Jamais synchronisé",
+    "lastSynced": "Dernière synchronisation : {{date}} à {{time}}",
+    "force": "Forcer la synchronisation",
+    "panelTitle": "Synchronisation",
+    "errorsTitle": "Éléments refusés",
+    "errorsHelp": "Ces saisies sont conservées sur ce téléphone. Rien n'est supprimé.",
+    "retryItem": "Renvoyer",
+    "export": "Exporter la file (support)",
+    "exportHelp": "Fichier à envoyer au support si un élément reste bloqué.",
+    "exportName": "chantierfacile-file-{{date}}.json",
+    "ops": {
+      "create": "Ajout",
+      "update": "Modification",
+      "delete": "Suppression"
+    },
+    "entities": {
+      "project": "Chantier",
+      "lot": "Lot",
+      "projectMember": "Affectation d'utilisateur",
+      "worker": "Ouvrier",
+      "projectWorker": "Affectation d'ouvrier",
+      "attendance": "Pointage"
+    },
+    "reasons": {
+      "validation": "Donnée invalide.",
+      "forbidden": "Votre rôle ne permet pas cette action.",
+      "not_found": "L'élément n'existe plus sur le serveur.",
+      "locked": "Élément validé ou clôturé : seul un responsable peut le modifier.",
+      "invalid_reference": "L'élément lié (chantier, ouvrier…) n'existe plus.",
+      "conflict": "Conflit avec une autre saisie.",
+      "network": "Pas de réseau au dernier essai.",
+      "server": "Le serveur n'a pas répondu au dernier essai."
+    }
+  },
+  "today": {
+    "title": "Aujourd'hui",
+    "activeProject": "Chantier actif",
+    "noProjectTitle": "Aucun chantier pour le moment",
+    "noProjectBody": "Les chantiers apparaîtront ici après la première synchronisation. Vérifiez votre connexion, puis appuyez sur le bandeau en haut de l'écran.",
+    "attendanceProgress": "{{done}} sur {{total}} pointés",
+    "actions": {
+      "attendance": "Pointer",
+      "report": "Journal",
+      "delivery": "Livraison",
+      "photo": "Photo"
+    }
+  },
+  "attendance": {
+    "title": "Pointage du jour",
+    "allPresent": "Tous présents",
+    "allPresentDone": "Tout le monde est pointé",
+    "summary": "{{present}} présents · {{absent}} absents · {{remaining}} à pointer",
+    "status": {
+      "none": "À pointer",
+      "present": "Présent",
+      "absent": "Absent",
+      "demi_journee": "Demi-journée",
+      "retard": "Retard"
+    },
+    "tapHint": "Un appui : présent. Un second appui : absent.",
+    "needsReview": "À vérifier",
+    "needsReviewHelp": "Deux saisies différentes ont été fusionnées pour cet ouvrier.",
+    "locked": "Validé",
+    "emptyTitle": "Aucun ouvrier sur ce chantier",
+    "emptyBody": "Le conducteur de travaux doit d'abord affecter des ouvriers à ce chantier.",
+    "phaseNote": "Version de base. Demi-journée, heures supplémentaires et validation arrivent à l'étape suivante.",
+    "rowLabel": "{{name}}, {{trade}} : {{status}}"
+  },
+  "projects": {
+    "title": "Chantiers",
+    "emptyTitle": "Aucun chantier",
+    "emptyBody": "Les chantiers créés par le bureau apparaîtront ici après synchronisation.",
+    "client": "Client : {{name}}",
+    "contract": "Marché HT : {{amount}}",
+    "lots_one": "{{count}} lot",
+    "lots_other": "{{count}} lots",
+    "workers_one": "{{count}} ouvrier",
+    "workers_other": "{{count}} ouvriers",
+    "status": {
+      "preparation": "En préparation",
+      "en_cours": "En cours",
+      "suspendu": "Suspendu",
+      "termine": "Terminé"
+    },
+    "active": "Chantier actif",
+    "setActive": "Choisir comme chantier actif"
+  },
+  "stock": {
+    "title": "Stock",
+    "emptyTitle": "Le stock arrive bientôt",
+    "emptyBody": "Livraisons, sorties et inventaire seront disponibles à l'étape 3."
+  },
+  "finances": {
+    "title": "Finances",
+    "emptyTitle": "Les finances arrivent bientôt",
+    "emptyBody": "Situations de travaux, dépenses et créances seront disponibles aux étapes 4 et 5.",
+    "restrictedTitle": "Réservé au bureau",
+    "restrictedBody": "Les montants ne sont pas visibles avec votre profil."
+  },
+  "more": {
+    "title": "Plus",
+    "account": "Mon compte",
+    "textSize": "Taille du texte",
+    "textSizes": {
+      "normal": "Normale",
+      "large": "Grande",
+      "xlarge": "Très grande"
+    },
+    "logout": "Se déconnecter",
+    "logoutConfirmTitle": "Se déconnecter ?",
+    "logoutConfirmBody": "Vous devrez avoir du réseau pour vous reconnecter.",
+    "logoutPending_one": "{{count}} saisie n'est pas encore envoyée. Elle restera sur ce téléphone et partira à la prochaine connexion avec ce compte.",
+    "logoutPending_other": "{{count}} saisies ne sont pas encore envoyées. Elles resteront sur ce téléphone et partiront à la prochaine connexion avec ce compte.",
+    "version": "Version {{version}}"
+  }
+}

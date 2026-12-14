@@ -1,0 +1,12 @@
+node_modules
+dist
+dev-dist
+coverage
+.env
+.env.*
+!.env.example
+apps/api/src/generated
+apps/web/test-results
+apps/web/playwright-report
+*.log
+.DS_Store

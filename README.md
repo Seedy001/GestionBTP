@@ -1,0 +1,76 @@
+# ChantierFacile
+
+Gestion de chantier pour les PME du BTP au Sénégal. L'application fonctionne sans connexion et
+se synchronise au retour du réseau.
+
+**État : Phase 0 (fondations).** Authentification, rôles, synchronisation hors ligne, PWA
+installable et pointage de base. Voir [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et
+[docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md).
+
+## Démarrer en moins de 10 minutes
+
+Prérequis : Node 22 ou plus, pnpm 10 (`corepack enable`), Docker.
+
+```bash
+cp .env.example .env                    # 1. configuration locale
+docker compose up -d postgres minio     # 2. base de données et stockage
+pnpm install                            # 3. dépendances
+pnpm db:migrate                         # 4. création des tables
+pnpm db:seed                            # 5. données de démonstration
+pnpm dev                                # 6. API (port 3000) + application (port 5173)
+```
+
+Ouvrir <http://localhost:5173> et se connecter avec un compte de démonstration
+(mot de passe : `chantier2026`).
+
+| Rôle                  | Téléphone    | Ce qu'il voit                            |
+| --------------------- | ------------ | ---------------------------------------- |
+| Patron                | 77 000 00 01 | Tout, montants compris                   |
+| Conducteur de travaux | 77 000 00 02 | Tout, montants compris                   |
+| Chef de chantier      | 77 000 00 03 | Chantiers et pointage, **aucun montant** |
+| Comptable             | 77 000 00 04 | Tout, montants compris                   |
+
+### Essayer le mode hors ligne
+
+Le service worker n'est actif que sur la version construite :
+
+```bash
+pnpm --filter @chantier/api dev                                   # terminal 1
+pnpm --filter @chantier/web build && pnpm --filter @chantier/web preview   # terminal 2
+```
+
+1. Ouvrir <http://localhost:4173>, se connecter en chef de chantier, attendre
+   « Tout est synchronisé ».
+2. Outils de développement → Réseau → **Hors ligne**.
+3. Aujourd'hui → **Pointer** → « Tous présents », puis corriger un ouvrier.
+   Le bandeau affiche « Hors ligne · 8 éléments en attente ».
+4. Recharger la page : l'application s'ouvre et les saisies sont toujours là.
+5. Repasser en ligne : le bandeau revient à « Tout est synchronisé ».
+
+## Commandes
+
+| Commande                  | Effet                                                                 |
+| ------------------------- | --------------------------------------------------------------------- |
+| `pnpm dev`                | API et application en mode développement                              |
+| `pnpm lint`               | ESLint et vérification des types                                      |
+| `pnpm db:test:prepare`    | Crée et migre la base de test (une fois, puis après chaque migration) |
+| `pnpm test`               | Tests unitaires, API et synchronisation (PostgreSQL requis)           |
+| `pnpm e2e`                | Scénarios Playwright hors ligne                                       |
+| `pnpm build`              | Build de production                                                   |
+| `pnpm db:seed -- --reset` | Recharge les données de démonstration                                 |
+
+Pour Playwright, la première fois : `pnpm --filter @chantier/web exec playwright install chromium`
+(ou `PW_CHANNEL=chrome pnpm e2e` pour utiliser le Chrome déjà installé).
+
+## Variables d'environnement
+
+Toutes sont décrites dans [.env.example](.env.example). En production, définir au minimum
+`DATABASE_URL`, `JWT_SECRET`, `FIELD_ENCRYPTION_KEY`, `CORS_ORIGINS`, `NODE_ENV=production` et
+`ALLOW_REGISTRATION=false`. L'API refuse de démarrer en production avec les secrets d'exemple.
+
+## Conventions
+
+- Identifiants de code en anglais ; commentaires métier et textes d'interface en français.
+- Aucun texte d'interface en dur : tout est dans `apps/web/src/i18n/locales/fr.json`.
+- Montants en entiers FCFA ; dates métier au format `AAAA-MM-JJ`, fuseau Africa/Dakar.
+- Toute donnée qui franchit une frontière (formulaire, API, synchronisation) est validée par zod.

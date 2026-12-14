@@ -1,0 +1,344 @@
+import {
+  type Mutation,
+  type MutationResult,
+  type RejectionCode,
+  type Role,
+  canOverrideLock,
+  canSeeAmounts,
+  ENTITY_DEFINITIONS,
+} from '@chantier/shared';
+import type { Prisma, PrismaClient } from '../../db';
+import { audit } from '../../lib/audit';
+import { type DbRow, type Repository, repository, SERVER_ENTITIES } from './registry';
+import { serializeRow, toDbData } from './serialize';
+
+export interface SyncContext {
+  companyId: string;
+  userId: string;
+  role: Role;
+  deviceId: string;
+}
+
+type Tx = Prisma.TransactionClient;
+
+const rejected = (m: Mutation, code: RejectionCode, message?: string): MutationResult => ({
+  mutationId: m.mutationId,
+  status: 'rejected',
+  error: { code, message },
+});
+
+const applied = (m: Mutation, row: DbRow): MutationResult => ({
+  mutationId: m.mutationId,
+  status: 'applied',
+  serverSeq: Number(row.serverSeq),
+  // Renseigné seulement si le serveur a conservé une autre ligne que celle visée par le téléphone.
+  ...(row.id !== m.entityId ? { canonicalId: row.id } : {}),
+});
+
+/**
+ * Verrouille le compteur de l'entreprise pour la durée de la transaction.
+ * Toutes les écritures d'une même entreprise passent donc une par une : l'ordre des
+ * `server_seq` est exactement l'ordre de validation, et un téléphone qui tire « tout ce qui
+ * dépasse mon curseur » ne peut pas rater un changement validé en retard.
+ */
+async function lockCompany(tx: Tx, companyId: string): Promise<void> {
+  await tx.$queryRaw`SELECT last_seq FROM sync_state WHERE company_id = ${companyId}::uuid FOR UPDATE`;
+}
+
+async function nextSeq(tx: Tx, companyId: string): Promise<bigint> {
+  const rows = await tx.$queryRaw<{ last_seq: bigint }[]>`
+    UPDATE sync_state SET last_seq = last_seq + 1
+    WHERE company_id = ${companyId}::uuid
+    RETURNING last_seq`;
+  const seq = rows[0]?.last_seq;
+  if (seq === undefined) throw new Error(`sync_state manquant pour l'entreprise ${companyId}`);
+  return seq;
+}
+
+/** Vérifie que chaque ligne référencée existe dans la MÊME entreprise (isolation). */
+async function findBrokenReference(
+  tx: Tx,
+  ctx: SyncContext,
+  references: Readonly<Record<string, Parameters<typeof repository>[1]>>,
+  data: Record<string, unknown>,
+): Promise<string | null> {
+  for (const [field, model] of Object.entries(references)) {
+    const id = data[field];
+    if (id === undefined || id === null) continue;
+    const target = await repository(tx, model).findFirst({
+      where: { id, companyId: ctx.companyId, deletedAt: null },
+    });
+    if (!target) return field;
+  }
+  return null;
+}
+
+/**
+ * Retrouve la ligne visée par une modification ou une suppression.
+ * Si le téléphone vise un identifiant que le serveur a fusionné dans une autre ligne
+ * (doublon logique), on suit la redirection enregistrée dans le registre des mutations.
+ */
+async function resolveRow(
+  tx: Tx,
+  repo: Repository,
+  ctx: SyncContext,
+  m: Mutation,
+): Promise<DbRow | null> {
+  const direct = await repo.findFirst({ where: { id: m.entityId, companyId: ctx.companyId } });
+  if (direct) return direct;
+
+  const alias = await tx.syncMutation.findFirst({
+    where: {
+      companyId: ctx.companyId,
+      entity: m.entity,
+      entityId: m.entityId,
+      op: 'create',
+      status: 'merged',
+    },
+    orderBy: { receivedAt: 'desc' },
+  });
+  const canonicalId = (alias?.result as MutationResult | undefined)?.canonicalId;
+  if (!canonicalId) return null;
+  return repo.findFirst({ where: { id: canonicalId, companyId: ctx.companyId } });
+}
+
+function describeIssues(issues: readonly { path: PropertyKey[]; message: string }[]): string {
+  return issues
+    .slice(0, 5)
+    .map((i) => `${i.path.map(String).join('.') || '(racine)'}: ${i.message}`)
+    .join('; ');
+}
+
+/** Un rôle qui ne voit pas les montants ne peut pas non plus les écrire. */
+function touchesHiddenAmounts(role: Role, amountFields: readonly string[], data: object): boolean {
+  return !canSeeAmounts(role) && amountFields.some((field) => field in data);
+}
+
+/** Trace d'audit quand un rôle autorisé modifie un élément verrouillé. */
+async function auditLockedChange(
+  tx: Tx,
+  ctx: SyncContext,
+  m: Mutation,
+  before: DbRow,
+  after: DbRow,
+): Promise<void> {
+  await audit(tx, {
+    companyId: ctx.companyId,
+    userId: ctx.userId,
+    action: `${m.entity}.${m.op}_locked`,
+    entity: m.entity,
+    entityId: before.id,
+    before: serializeRow(m.entity, before, 'owner') as Prisma.InputJsonObject,
+    after: serializeRow(m.entity, after, 'owner') as Prisma.InputJsonObject,
+    deviceId: ctx.deviceId,
+  });
+}
+
+/** Applique une mutation. Un refus métier est un RÉSULTAT (pas une exception). */
+async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<MutationResult> {
+  const definition = ENTITY_DEFINITIONS[m.entity];
+  const config = SERVER_ENTITIES[m.entity];
+  const repo = repository(tx, config.model);
+
+  // Contrôle d'accès par rôle, côté serveur.
+  if (!definition.writeRoles.includes(ctx.role)) return rejected(m, 'forbidden');
+
+  if (m.op === 'create') {
+    const parsed = definition.create.safeParse(m.payload);
+    if (!parsed.success) return rejected(m, 'validation', describeIssues(parsed.error.issues));
+    const payload = parsed.data;
+    if (touchesHiddenAmounts(ctx.role, definition.amountFields, payload)) {
+      return rejected(m, 'forbidden');
+    }
+
+    // Identifiant déjà connu : la création a déjà eu lieu (autre mutation, même ligne).
+    const sameId = await repo.findFirst({ where: { id: m.entityId } });
+    if (sameId) {
+      // Jamais d'information sur une ligne d'une autre entreprise.
+      return sameId.companyId === ctx.companyId ? applied(m, sameId) : rejected(m, 'conflict');
+    }
+
+    const brokenRef = await findBrokenReference(tx, ctx, config.references, payload);
+    if (brokenRef) return rejected(m, 'invalid_reference', brokenRef);
+
+    const data = toDbData(m.entity, payload);
+
+    // Doublon logique : la clé métier est déjà prise par une autre ligne → fusion déterministe.
+    if (config.naturalKey && config.merge) {
+      const key = Object.fromEntries(config.naturalKey.map((field) => [field, data[field]]));
+      const twin = await repo.findFirst({ where: { companyId: ctx.companyId, ...key } });
+      if (twin) {
+        const locked = config.isLocked?.(twin) ?? false;
+        if (locked && !canOverrideLock(ctx.role)) return rejected(m, 'locked');
+
+        const outcome = config.merge(twin, payload);
+        const merged = await repo.update({
+          where: { id: twin.id },
+          data: {
+            ...outcome.data,
+            updatedAt: new Date(),
+            serverSeq: await nextSeq(tx, ctx.companyId),
+          },
+        });
+        if (locked) await auditLockedChange(tx, ctx, m, twin, merged);
+        return {
+          mutationId: m.mutationId,
+          status: 'merged',
+          canonicalId: merged.id,
+          serverSeq: Number(merged.serverSeq),
+          needsReview: outcome.needsReview,
+        };
+      }
+    }
+
+    const created = await repo.create({
+      data: {
+        ...data,
+        id: m.entityId,
+        companyId: ctx.companyId,
+        createdBy: ctx.userId,
+        serverSeq: await nextSeq(tx, ctx.companyId),
+      },
+    });
+    return applied(m, created);
+  }
+
+  if (m.op === 'update') {
+    if (!definition.patch) return rejected(m, 'validation', 'entité non modifiable');
+    const parsed = definition.patch.safeParse(m.payload);
+    if (!parsed.success) return rejected(m, 'validation', describeIssues(parsed.error.issues));
+    const patch = parsed.data;
+    if (touchesHiddenAmounts(ctx.role, definition.amountFields, patch)) {
+      return rejected(m, 'forbidden');
+    }
+
+    const row = await resolveRow(tx, repo, ctx, m);
+    if (!row || row.deletedAt) return rejected(m, 'not_found');
+
+    const locked = config.isLocked?.(row) ?? false;
+    if (locked && !canOverrideLock(ctx.role)) return rejected(m, 'locked');
+
+    const brokenRef = await findBrokenReference(tx, ctx, config.references, patch);
+    if (brokenRef) return rejected(m, 'invalid_reference', brokenRef);
+
+    // Dernière écriture gagnante CHAMP PAR CHAMP : le téléphone n'envoie que les champs qu'il a
+    // réellement modifiés ; les autres champs, peut-être changés entre-temps par un collègue,
+    // ne sont pas touchés. « Dernière » = dernière arrivée au serveur (les horloges des
+    // téléphones ne sont pas fiables).
+    const updated = await repo.update({
+      where: { id: row.id },
+      data: {
+        ...toDbData(m.entity, patch),
+        updatedAt: new Date(),
+        serverSeq: await nextSeq(tx, ctx.companyId),
+      },
+    });
+    if (locked) await auditLockedChange(tx, ctx, m, row, updated);
+    return applied(m, updated);
+  }
+
+  // Suppression logique. Supprimer une ligne absente ou déjà supprimée est un succès (idempotence).
+  const row = await resolveRow(tx, repo, ctx, m);
+  if (!row || row.deletedAt) return { mutationId: m.mutationId, status: 'applied' };
+
+  const locked = config.isLocked?.(row) ?? false;
+  if (locked && !canOverrideLock(ctx.role)) return rejected(m, 'locked');
+
+  const now = new Date();
+  const deleted = await repo.update({
+    where: { id: row.id },
+    data: { deletedAt: now, updatedAt: now, serverSeq: await nextSeq(tx, ctx.companyId) },
+  });
+  if (locked) await auditLockedChange(tx, ctx, m, row, deleted);
+  return applied(m, deleted);
+}
+
+function registryEntry(ctx: SyncContext, m: Mutation, result: MutationResult) {
+  return {
+    id: m.mutationId,
+    companyId: ctx.companyId,
+    userId: ctx.userId,
+    deviceId: ctx.deviceId,
+    entity: m.entity,
+    entityId: m.entityId,
+    op: m.op,
+    payload: { data: m.payload, baseSeq: m.baseSeq } as Prisma.InputJsonObject,
+    clientTimestamp: new Date(m.clientTimestamp),
+    status: result.status,
+    result: result as Prisma.InputJsonObject,
+  };
+}
+
+/** Résultat d'une mutation déjà enregistrée (rejeu). */
+function replay(
+  ctx: SyncContext,
+  m: Mutation,
+  prior: { companyId: string; result: unknown },
+): MutationResult {
+  // Un identifiant de mutation appartenant à une autre entreprise : refus sans rien révéler.
+  if (prior.companyId !== ctx.companyId) return rejected(m, 'conflict');
+  return prior.result as MutationResult;
+}
+
+/** Code d'erreur Prisma lié aux données (contrainte, valeur invalide), s'il y en a un. */
+function prismaDataErrorCode(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null || !('code' in error)) return null;
+  const { code } = error;
+  return typeof code === 'string' && /^P2\d{3}$/.test(code) ? code : null;
+}
+
+/**
+ * Traite UNE mutation de façon idempotente.
+ *
+ * Dans une seule transaction : verrou de l'entreprise → la mutation a-t-elle déjà été traitée ?
+ * → application → inscription au registre `sync_mutations`. Si la connexion tombe avant la fin,
+ * rien n'est écrit ; si elle tombe après, le rejeu retrouve le résultat enregistré.
+ * Dans les deux cas : jamais de doublon, jamais de perte.
+ *
+ * Lève une exception uniquement pour une erreur PASSAGÈRE (base indisponible…) : le téléphone
+ * garde alors la mutation dans sa file et la renverra.
+ */
+export async function processMutation(
+  prisma: PrismaClient,
+  ctx: SyncContext,
+  m: Mutation,
+  attempt = 1,
+): Promise<MutationResult> {
+  try {
+    return await prisma.$transaction(
+      async (tx) => {
+        await lockCompany(tx, ctx.companyId);
+
+        const prior = await tx.syncMutation.findUnique({ where: { id: m.mutationId } });
+        if (prior) return replay(ctx, m, prior);
+
+        const result = await applyMutation(tx, ctx, m);
+        await tx.syncMutation.create({ data: registryEntry(ctx, m, result) });
+        return result;
+      },
+      { timeout: 15_000, maxWait: 15_000 },
+    );
+  } catch (error) {
+    const code = prismaDataErrorCode(error);
+    if (!code) throw error; // erreur passagère : au téléphone de réessayer
+
+    // Course rare entre deux requêtes (ex. même mutation envoyée deux fois en parallèle) :
+    // un second passage tombe sur le chemin « déjà traitée » ou « doublon logique ».
+    if (attempt === 1) return processMutation(prisma, ctx, m, 2);
+
+    // Erreur de données persistante : refus DÉFINITIF, pour ne pas bloquer la file du téléphone.
+    const result = rejected(
+      m,
+      code === 'P2003' ? 'invalid_reference' : code === 'P2002' ? 'conflict' : 'validation',
+      code,
+    );
+    try {
+      await prisma.syncMutation.create({ data: registryEntry(ctx, m, result) });
+    } catch (registerError) {
+      if (!prismaDataErrorCode(registerError)) throw registerError;
+      const prior = await prisma.syncMutation.findUnique({ where: { id: m.mutationId } });
+      if (prior) return replay(ctx, m, prior);
+    }
+    return result;
+  }
+}
