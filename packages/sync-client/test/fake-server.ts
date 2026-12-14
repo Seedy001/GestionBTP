@@ -1,5 +1,7 @@
 import type {
   Change,
+  FetchRowsRequest,
+  FetchRowsResponse,
   MutationResult,
   PullResponse,
   PushRequest,
@@ -37,6 +39,11 @@ export class FakeServer implements SyncTransport {
   rejectEntity: { entity: SyncEntity; code: RejectionCode } | null = null;
   /** Simule un doublon logique : la création de cet identifiant est fusionnée dans `into`. */
   mergeInto = new Map<string, string>();
+  /** Empreinte du périmètre renvoyée par le pull (`undefined` : ancien serveur, sans empreinte). */
+  scope: string | undefined = undefined;
+  /** Lignes masquées au compte (hors de son périmètre). */
+  hidden = new Set<string>();
+  failNextFetch = false;
 
   async push(request: PushRequest): Promise<PushResponse> {
     this.pushCalls += 1;
@@ -96,7 +103,9 @@ export class FakeServer implements SyncTransport {
       this.failNextPull = false;
       throw new TransportError('network');
     }
-    const all = [...this.rows.values()].filter((r) => r.seq > cursor).sort((a, b) => a.seq - b.seq);
+    const all = [...this.rows.values()]
+      .filter((r) => r.seq > cursor && !this.hidden.has(r.id))
+      .sort((a, b) => a.seq - b.seq);
     const page = all.slice(0, limit);
     const changes: Change[] = page.map((r) => ({
       entity: r.entity,
@@ -110,7 +119,28 @@ export class FakeServer implements SyncTransport {
       changes,
       nextCursor: hasMore ? page[page.length - 1]!.seq : this.seq,
       hasMore,
+      ...(this.scope !== undefined ? { scope: this.scope } : {}),
     };
+  }
+
+  async fetchRows(request: FetchRowsRequest): Promise<FetchRowsResponse> {
+    if (this.failNextFetch) {
+      this.failNextFetch = false;
+      throw new TransportError('network');
+    }
+    const changes: Change[] = [];
+    for (const id of request.ids) {
+      const row = this.rows.get(`${request.entity}:${id}`);
+      if (!row || this.hidden.has(id)) continue;
+      changes.push({
+        entity: row.entity,
+        id: row.id,
+        serverSeq: row.seq,
+        deleted: row.deleted,
+        data: row.data,
+      });
+    }
+    return { changes };
   }
 
   /** Écriture faite par « un autre téléphone ». */

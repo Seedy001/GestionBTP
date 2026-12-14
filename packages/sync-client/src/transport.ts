@@ -1,4 +1,10 @@
-import type { PullResponse, PushRequest, PushResponse } from '@chantier/shared';
+import type {
+  FetchRowsRequest,
+  FetchRowsResponse,
+  PullResponse,
+  PushRequest,
+  PushResponse,
+} from '@chantier/shared';
 
 /**
  * Accès réseau du moteur de synchronisation.
@@ -8,6 +14,8 @@ import type { PullResponse, PushRequest, PushResponse } from '@chantier/shared';
 export interface SyncTransport {
   push(request: PushRequest): Promise<PushResponse>;
   pull(cursor: number, limit: number): Promise<PullResponse>;
+  /** Version serveur actuelle de lignes précises (annulation d'une modification refusée). */
+  fetchRows(request: FetchRowsRequest): Promise<FetchRowsResponse>;
 }
 
 /**

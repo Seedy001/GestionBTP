@@ -89,7 +89,13 @@
       "conflict": "Conflit avec une autre saisie.",
       "network": "Pas de réseau au dernier essai.",
       "server": "Le serveur n'a pas répondu au dernier essai."
-    }
+    },
+    "discardItem": "Annuler ma modification",
+    "discardConfirmTitle": "Annuler cette modification ?",
+    "discardConfirmBody": "Le téléphone reprend la version enregistrée sur le serveur. Votre saisie refusée sera effacée de ce téléphone.",
+    "discardOffline": "Il faut du réseau pour récupérer la version du serveur. Réessayez une fois connecté.",
+    "staleSince": "Des saisies attendent d'être envoyées depuis le {{date}} à {{time}}. Connectez le téléphone au réseau dès que possible.",
+    "staleBanner": "Saisies non envoyées depuis plus de 24 h : connectez-vous au réseau"
   },
   "today": {
     "title": "Aujourd'hui",
@@ -101,7 +107,8 @@
       "attendance": "Pointer",
       "report": "Journal",
       "delivery": "Livraison",
-      "photo": "Photo"
+      "photo": "Photo",
+      "validate": "Valider les pointages"
     }
   },
   "attendance": {
@@ -122,7 +129,7 @@
     "locked": "Validé",
     "emptyTitle": "Aucun ouvrier sur ce chantier",
     "emptyBody": "Le conducteur de travaux doit d'abord affecter des ouvriers à ce chantier.",
-    "phaseNote": "Version de base. Demi-journée, heures supplémentaires et validation arrivent à l'étape suivante.",
+    "phaseNote": "Version de base. Demi-journée et heures supplémentaires arrivent à l'étape suivante.",
     "rowLabel": "{{name}}, {{trade}} : {{status}}"
   },
   "projects": {
@@ -171,5 +178,50 @@
     "logoutPending_one": "{{count}} saisie n'est pas encore envoyée. Elle restera sur ce téléphone et partira à la prochaine connexion avec ce compte.",
     "logoutPending_other": "{{count}} saisies ne sont pas encore envoyées. Elles resteront sur ce téléphone et partiront à la prochaine connexion avec ce compte.",
     "version": "Version {{version}}"
+  },
+  "storage": {
+    "title": "Stockage du téléphone",
+    "protected": "Saisies protégées : le téléphone ne les effacera pas pour faire de la place.",
+    "notProtected": "Saisies non protégées : le téléphone peut les effacer s'il manque de place.",
+    "unknown": "Ce navigateur ne dit pas si les saisies sont protégées.",
+    "notProtectedHelp": "Installez l'application sur l'écran d'accueil, puis appuyez sur « Protéger mes saisies ».",
+    "protect": "Protéger mes saisies",
+    "usage": "{{used}} Mo utilisés sur {{quota}} Mo disponibles",
+    "installTitle": "Installer sur l'écran d'accueil",
+    "installWhy": "L'application s'ouvre plus vite, marche mieux sans réseau et garde mieux vos saisies.",
+    "install": "Installer l'application",
+    "installIos": "Sur iPhone : appuyez sur Partager, puis « Sur l'écran d'accueil ».",
+    "installed": "Application installée sur ce téléphone."
+  },
+  "validation": {
+    "title": "Validation des pointages",
+    "period": "Période",
+    "periods": {
+      "week": "Semaine",
+      "day": "Jour"
+    },
+    "previous": "Période précédente",
+    "next": "Période suivante",
+    "range": "Du {{from}} au {{to}}",
+    "summary": "{{open}} à valider · {{validated}} déjà validés",
+    "localNote": "Chiffres de ce téléphone : synchronisez avant de valider.",
+    "reviewTitle_one": "{{count}} pointage à vérifier",
+    "reviewTitle_other": "{{count}} pointages à vérifier",
+    "reviewHelp": "Deux saisies différentes ont été fusionnées. Vérifiez avec le chef de chantier avant de valider.",
+    "confirmOne": "Le pointage est juste",
+    "fixHint": "S'il est faux, corrigez-le dans le pointage du jour, puis confirmez-le ici.",
+    "validateWeek": "Valider la semaine",
+    "validateDay": "Valider la journée",
+    "offline": "Il faut du réseau pour valider.",
+    "validated_one": "{{count}} pointage validé.",
+    "validated_other": "{{count}} pointages validés.",
+    "confirmed_one": "{{count}} pointage confirmé.",
+    "confirmed_other": "{{count}} pointages confirmés.",
+    "errors": {
+      "offline": "Pas de réseau : rien n'a été validé. Réessayez une fois connecté.",
+      "needs_review": "Des pointages de cette période sont à vérifier. Synchronisez, puis confirmez-les avant de valider.",
+      "not_found": "Ce chantier n'existe plus sur le serveur.",
+      "server": "Le serveur n'a pas répondu : rien n'a été validé. Réessayez plus tard."
+    }
   }
 }

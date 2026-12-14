@@ -27,6 +27,12 @@ export interface OutboxEntry {
   baseSeq: number | null;
   clientTimestamp: string;
   /**
+   * Heure d'entrée dans la file. Contrairement à `clientTimestamp`, elle ne bouge pas quand
+   * des corrections sont regroupées : elle dit depuis combien de temps une saisie attend.
+   * Absente sur les éléments créés par une version précédente de l'application.
+   */
+  queuedAt?: string;
+  /**
    * pending : à envoyer.
    * error   : refusée définitivement par le serveur. Conservée et visible, jamais supprimée
    *           en silence.

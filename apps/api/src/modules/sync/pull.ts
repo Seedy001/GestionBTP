@@ -1,6 +1,7 @@
 import { type Change, type PullResponse, type Role, SYNC_ENTITIES } from '@chantier/shared';
 import type { PrismaClient } from '../../db';
 import { repository, SERVER_ENTITIES } from './registry';
+import { type SyncScope, FULL_SCOPE, scopeFilter } from './scope';
 import { serializeRow } from './serialize';
 
 /**
@@ -18,12 +19,13 @@ export async function pullChanges(
   auth: { companyId: string; role: Role },
   cursor: number,
   limit: number,
+  scope: SyncScope = FULL_SCOPE,
 ): Promise<PullResponse> {
   const state = await prisma.syncState.findUnique({ where: { companyId: auth.companyId } });
   const upper = state?.lastSeq ?? 0n;
 
   if (BigInt(cursor) >= upper) {
-    return { changes: [], nextCursor: cursor, hasMore: false };
+    return { changes: [], nextCursor: cursor, hasMore: false, scope: scope.key };
   }
 
   const collected: Change[] = [];
@@ -32,7 +34,12 @@ export async function pullChanges(
   for (const entity of SYNC_ENTITIES) {
     const rows = await repository(prisma, SERVER_ENTITIES[entity].model).findMany({
       // Isolation : toujours filtré par l'entreprise du compte authentifié.
-      where: { companyId: auth.companyId, serverSeq: { gt: BigInt(cursor), lte: upper } },
+      where: {
+        companyId: auth.companyId,
+        serverSeq: { gt: BigInt(cursor), lte: upper },
+        // Chef de chantier : uniquement ses chantiers (voir scope.ts).
+        ...scopeFilter(scope, entity),
+      },
       orderBy: { serverSeq: 'asc' },
       take: limit,
     });
@@ -61,5 +68,6 @@ export async function pullChanges(
     // Dernière page : on saute directement au compteur (les numéros manquants sont des trous).
     nextCursor: hasMore && last ? last.serverSeq : Number(upper),
     hasMore,
+    scope: scope.key,
   };
 }

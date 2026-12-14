@@ -3,12 +3,20 @@
  * IndexedDB simulé) contre la VRAIE API et un vrai PostgreSQL, avec pannes réseau simulées.
  */
 import 'fake-indexeddb/auto';
-import { type PullResponse, type PushRequest, type PushResponse, uuidv7 } from '@chantier/shared';
+import {
+  type FetchRowsRequest,
+  type FetchRowsResponse,
+  type PullResponse,
+  type PushRequest,
+  type PushResponse,
+  uuidv7,
+} from '@chantier/shared';
 import { type SyncTransport, LocalDb, SyncClient, TransportError } from '@chantier/sync-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   type Account,
   type TestContext,
+  addForeman,
   addUser,
   closeTestApp,
   createTestApp,
@@ -55,6 +63,13 @@ class PhoneNetwork implements SyncTransport {
     if (res.status !== 200) throw new TransportError(res.status === 401 ? 'auth' : 'server');
     return res.body as PullResponse;
   }
+
+  async fetchRows(request: FetchRowsRequest): Promise<FetchRowsResponse> {
+    if (!this.online) throw new TransportError('network');
+    const res = await http(ctx).post('/sync/fetch').set(this.auth).send(request);
+    if (res.status !== 200) throw new TransportError(res.status === 401 ? 'auth' : 'server');
+    return res.body as FetchRowsResponse;
+  }
 }
 
 async function phoneFor(account: Account, options: { pushBatchSize?: number } = {}) {
@@ -100,7 +115,7 @@ const TODAY = '2026-11-11';
 
 describe('scénario terrain : pointage hors ligne', () => {
   it('le chef de chantier pointe sans réseau, ferme l’application, retrouve le réseau : tout est synchronisé, sans doublon', async () => {
-    const foreman = await addUser(ctx, owner, 'foreman');
+    const foreman = await addForeman(ctx, owner, projectId);
     const phone = await phoneFor(foreman, { pushBatchSize: 4 });
 
     // Le matin, au bureau : première synchronisation.
@@ -168,7 +183,7 @@ describe('scénario terrain : pointage hors ligne', () => {
   });
 
   it('le téléphone du chef de chantier ne contient jamais de salaire ni de montant', async () => {
-    const foreman = await addUser(ctx, owner, 'foreman');
+    const foreman = await addForeman(ctx, owner, projectId);
     const phone = await phoneFor(foreman);
     await phone.client.sync();
 
@@ -183,8 +198,8 @@ describe('scénario terrain : pointage hors ligne', () => {
 
 describe('scénario terrain : deux téléphones', () => {
   it('deux chefs pointent le même ouvrier hors ligne : une seule ligne, signalée « à vérifier », identique partout', async () => {
-    const amadou = await phoneFor(await addUser(ctx, owner, 'foreman'));
-    const fatou = await phoneFor(await addUser(ctx, owner, 'foreman'));
+    const amadou = await phoneFor(await addForeman(ctx, owner, projectId));
+    const fatou = await phoneFor(await addForeman(ctx, owner, projectId));
     await amadou.client.sync();
     await fatou.client.sync();
 
@@ -252,7 +267,7 @@ describe('scénario terrain : deux téléphones', () => {
   });
 
   it('une saisie refusée reste sur le téléphone, avec son motif, et ne bloque pas la suite', async () => {
-    const foreman = await addUser(ctx, owner, 'foreman');
+    const foreman = await addForeman(ctx, owner, projectId);
     const phone = await phoneFor(foreman);
     await phone.client.sync();
 
@@ -291,7 +306,7 @@ describe('scénario terrain : deux téléphones', () => {
   });
 
   it('session révoquée : la synchro signale « reconnexion », les saisies restent en file', async () => {
-    const foreman = await addUser(ctx, owner, 'foreman');
+    const foreman = await addForeman(ctx, owner, projectId);
     const phone = await phoneFor(foreman);
     await phone.client.sync();
     await phone.client.create('attendance', {

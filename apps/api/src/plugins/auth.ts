@@ -53,12 +53,21 @@ export async function authPlugin(app: FastifyInstance): Promise<void> {
       where: { id: claims.sessionId, userId: claims.userId, revokedAt: null },
       select: {
         user: {
-          select: { id: true, companyId: true, role: true, active: true, deletedAt: true },
+          select: {
+            id: true,
+            companyId: true,
+            role: true,
+            active: true,
+            deletedAt: true,
+            company: { select: { deletedAt: true } },
+          },
         },
       },
     });
     const user = session?.user;
-    if (!user || !user.active || user.deletedAt) throw unauthorized('session_expired');
+    if (!user || !user.active || user.deletedAt || user.company.deletedAt) {
+      throw unauthorized('session_expired');
+    }
 
     // `companyId` vient toujours du compte, jamais du corps de la requête :
     // c'est la base de l'isolation entre entreprises.

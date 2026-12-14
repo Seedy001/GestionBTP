@@ -1,7 +1,15 @@
-import { type LucideIcon, CalendarCheck, HardHat, Menu, Package, Wallet } from 'lucide-react';
+import {
+  type LucideIcon,
+  AlertTriangle,
+  CalendarCheck,
+  HardHat,
+  Menu,
+  Package,
+  Wallet,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { NavLink, Outlet } from 'react-router';
-import { useSession } from '../sync/hooks';
+import { Link, NavLink, Outlet } from 'react-router';
+import { useSession, useStalePending } from '../sync/hooks';
 import { SyncIndicator } from './SyncIndicator';
 
 const TABS: { to: string; key: string; icon: LucideIcon }[] = [
@@ -11,6 +19,27 @@ const TABS: { to: string; key: string; icon: LucideIcon }[] = [
   { to: '/finances', key: 'nav.finances', icon: Wallet },
   { to: '/plus', key: 'nav.more', icon: Menu },
 ];
+
+/**
+ * Alerte : une saisie attend d'être envoyée depuis plus de 24 h.
+ * Le téléphone garde tout, mais une journée non envoyée est perdue si le téléphone l'est.
+ */
+function StalePendingBanner() {
+  const { t } = useTranslation();
+  const { stale } = useStalePending();
+  if (!stale) return null;
+  return (
+    <Link
+      to="/plus"
+      role="alert"
+      data-testid="stale-pending"
+      className="flex min-h-12 items-center gap-2 bg-warn px-4 py-2 text-base font-semibold text-white"
+    >
+      <AlertTriangle aria-hidden="true" className="size-5 shrink-0" strokeWidth={2.5} />
+      {t('sync.staleBanner')}
+    </Link>
+  );
+}
 
 /** Cadre commun : en-tête, indicateur de synchronisation, contenu, navigation du bas. */
 export function AppLayout() {
@@ -25,6 +54,7 @@ export function AppLayout() {
           <p className="truncate text-lg font-bold">{company?.name ?? t('app.name')}</p>
         </div>
         <SyncIndicator />
+        <StalePendingBanner />
       </header>
 
       <main className="flex-1 px-4 pt-4 pb-28">

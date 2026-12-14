@@ -1,10 +1,19 @@
-import { formatDate, todayInDakar } from '@chantier/shared';
+import { canValidateAttendance, formatDate, todayInDakar } from '@chantier/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { type LucideIcon, Camera, ClipboardCheck, HardHat, NotebookPen, Truck } from 'lucide-react';
+import {
+  type LucideIcon,
+  Camera,
+  ClipboardCheck,
+  HardHat,
+  NotebookPen,
+  ShieldCheck,
+  Truck,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { EmptyState, PageTitle } from '../../components/ui';
 import { setActiveProjectId, useActiveProject } from '../../lib/activeProject';
+import { useSession } from '../../sync/hooks';
 import { db } from '../../sync/runtime';
 
 /** Actions des phases suivantes : visibles (l'utilisateur voit ce qui arrive) mais inactives. */
@@ -18,6 +27,7 @@ const UPCOMING: { key: string; icon: LucideIcon }[] = [
 export function TodayPage() {
   const { t } = useTranslation();
   const { projects, active } = useActiveProject();
+  const { user } = useSession();
   const today = todayInDakar();
 
   const progress = useLiveQuery(async () => {
@@ -90,6 +100,16 @@ export function TodayPage() {
             )}
           </span>
         </Link>
+
+        {user && canValidateAttendance(user.role) && (
+          <Link
+            to="/validation"
+            className="col-span-2 flex min-h-20 items-center gap-4 rounded-2xl border-2 border-ink bg-paper px-5 active:bg-surface"
+          >
+            <ShieldCheck aria-hidden="true" className="size-9 shrink-0" strokeWidth={2} />
+            <span className="text-xl font-extrabold">{t('today.actions.validate')}</span>
+          </Link>
+        )}
 
         {UPCOMING.map(({ key, icon: ActionIcon }, index) => (
           <div

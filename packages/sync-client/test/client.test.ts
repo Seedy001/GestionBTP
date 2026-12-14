@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { uuidv7 } from '@chantier/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { LocalDb, PendingDataError, SyncClient } from '../src';
+import { LocalDb, PendingDataError, SyncClient, TransportError } from '../src';
 import { FakeServer } from './fake-server';
 
 let db: LocalDb;
@@ -157,6 +157,7 @@ describe('conflits et refus', () => {
     const pullOnly = new SyncClient(db, {
       push: () => Promise.reject(new Error('x')),
       pull: server.pull.bind(server),
+      fetchRows: server.fetchRows.bind(server),
     });
     await (pullOnly as unknown as { pullAll(r: object): Promise<void> }).pullAll({ pulled: 0 });
 
@@ -218,5 +219,116 @@ describe('changement de compte', () => {
     expect(await client.bindUser(uuidv7())).toBe('wiped');
     expect(await db.attendance.count()).toBe(0);
     expect((await client.exportOutbox()).cursor).toBe(0);
+  });
+});
+
+describe('annulation d’une modification refusée', () => {
+  it('revient à la version du serveur et garde les autres saisies en attente', async () => {
+    const id = uuidv7();
+    server.remoteWrite('worker', id, { name: 'Modou Fall', trade: 'maçon' });
+    await client.sync();
+
+    server.rejectEntity = { entity: 'worker', code: 'locked' };
+    await client.update('worker', id, { trade: 'coffreur' });
+    await client.sync();
+    server.rejectEntity = null;
+    const [failed] = await db.outbox.toArray();
+    expect(failed).toMatchObject({ status: 'error' });
+    expect(await db.worker.get(id)).toMatchObject({ trade: 'coffreur' });
+
+    // Une autre correction, encore en attente, sur le même ouvrier.
+    await client.update('worker', id, { phone: '+221770000000' });
+    await client.discardFailed(failed!.localSeq!);
+
+    expect(await db.worker.get(id)).toMatchObject({
+      name: 'Modou Fall',
+      trade: 'maçon',
+      phone: '+221770000000',
+    });
+    const left = await db.outbox.toArray();
+    expect(left).toHaveLength(1);
+    expect(left[0]).toMatchObject({ status: 'pending', payload: { phone: '+221770000000' } });
+  });
+
+  it('une création refusée disparaît du téléphone, avec ses corrections', async () => {
+    server.rejectEntity = { entity: 'attendance', code: 'forbidden' };
+    const id = await client.create('attendance', attendance());
+    await client.sync();
+    await client.update('attendance', id, { status: 'absent' });
+    const failed = (await db.outbox.toArray()).find((entry) => entry.status === 'error')!;
+
+    await client.discardFailed(failed.localSeq!);
+
+    expect(await db.attendance.get(id)).toBeUndefined();
+    expect(await db.outbox.count()).toBe(0);
+  });
+
+  it('sans réseau : rien ne change et l’erreur est signalée', async () => {
+    server.rejectEntity = { entity: 'attendance', code: 'forbidden' };
+    const id = await client.create('attendance', attendance());
+    await client.sync();
+    const [failed] = await db.outbox.toArray();
+
+    server.failNextFetch = true;
+    await expect(client.discardFailed(failed!.localSeq!)).rejects.toBeInstanceOf(TransportError);
+    expect(await db.attendance.get(id)).toBeDefined();
+    expect(await db.outbox.count()).toBe(1);
+  });
+});
+
+describe('périmètre du compte', () => {
+  it('une nouvelle affectation fait repartir de zéro et ramène les lignes anciennes', async () => {
+    const mine = uuidv7();
+    const other = uuidv7();
+    server.remoteWrite('project', mine, { name: 'Mon chantier' });
+    server.remoteWrite('project', other, { name: 'Autre chantier' });
+    server.hidden.add(other);
+    server.scope = 'a';
+    await client.sync();
+    expect(await db.project.count()).toBe(1);
+
+    // Affecté au second chantier : il ne change pas, mais entre dans le périmètre.
+    server.hidden.delete(other);
+    server.scope = 'b';
+    await client.sync();
+    expect(await db.project.get(other)).toMatchObject({ name: 'Autre chantier' });
+  });
+
+  it('une affectation retirée fait disparaître le chantier, pas les saisies en attente', async () => {
+    const mine = uuidv7();
+    const other = uuidv7();
+    server.remoteWrite('project', mine, { name: 'Mon chantier' });
+    server.remoteWrite('project', other, { name: 'Autre chantier' });
+    server.scope = 'a';
+    await client.sync();
+    expect(await db.project.count()).toBe(2);
+
+    server.failNextPush = 'before';
+    const pendingId = await client.create('attendance', attendance({ projectId: other }));
+    await client.sync(); // échec : la saisie reste en file
+
+    server.hidden.add(other);
+    server.scope = 'b';
+    server.failNextPush = 'before'; // toujours pas de push : seul le pull compte ici
+    const pullOnly = new SyncClient(db, {
+      push: () => Promise.reject(new Error('x')),
+      pull: server.pull.bind(server),
+      fetchRows: server.fetchRows.bind(server),
+    });
+    await (pullOnly as unknown as { pullAll(r: object): Promise<void> }).pullAll({ pulled: 0 });
+
+    expect(await db.project.get(other)).toBeUndefined();
+    expect(await db.project.get(mine)).toBeDefined();
+    expect(await db.attendance.get(pendingId)).toBeDefined();
+  });
+
+  it('signale depuis quand la plus ancienne saisie attend', async () => {
+    expect(await client.oldestPendingAt()).toBeNull();
+    let clock = new Date('2026-11-11T08:00:00Z');
+    const timed = new SyncClient(db, server, { now: () => clock });
+    const id = await timed.create('attendance', attendance());
+    clock = new Date('2026-11-11T09:00:00Z');
+    await timed.update('attendance', id, { status: 'absent' }); // regroupée
+    expect(await timed.oldestPendingAt()).toBe('2026-11-11T08:00:00.000Z');
   });
 });

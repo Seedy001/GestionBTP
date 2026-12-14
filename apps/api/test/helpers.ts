@@ -110,6 +110,34 @@ export async function login(
   return toAccount(res.body as AuthResponse, deviceId);
 }
 
+/** Affecte un compte à un chantier (le chef de chantier ne pointe que sur ses chantiers). */
+export async function assign(
+  ctx: TestContext,
+  owner: Account,
+  account: Account,
+  projectId: string,
+): Promise<string> {
+  const id = uuidv7();
+  const { results } = await push(ctx, owner, [
+    mutation('projectMember', 'create', id, { projectId, userId: account.userId }),
+  ]);
+  if (results[0]?.status === 'rejected') {
+    throw new Error(`Affectation refusée : ${JSON.stringify(results)}`);
+  }
+  return id;
+}
+
+/** Crée un chef de chantier affecté aux chantiers indiqués. */
+export async function addForeman(
+  ctx: TestContext,
+  owner: Account,
+  ...projectIds: string[]
+): Promise<Account> {
+  const foreman = await addUser(ctx, owner, 'foreman');
+  for (const projectId of projectIds) await assign(ctx, owner, foreman, projectId);
+  return foreman;
+}
+
 /** Construit une mutation de synchronisation. */
 export function mutation(
   entity: SyncEntity,

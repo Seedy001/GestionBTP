@@ -10,6 +10,7 @@ import {
 import type { Prisma, PrismaClient } from '../../db';
 import { audit } from '../../lib/audit';
 import { type DbRow, type Repository, repository, SERVER_ENTITIES } from './registry';
+import { type SyncScope, canWriteProject } from './scope';
 import { serializeRow, toDbData } from './serialize';
 
 export interface SyncContext {
@@ -17,6 +18,8 @@ export interface SyncContext {
   userId: string;
   role: Role;
   deviceId: string;
+  /** Chantiers sur lesquels le compte peut écrire (voir scope.ts). */
+  scope: SyncScope;
 }
 
 type Tx = Prisma.TransactionClient;
@@ -41,11 +44,11 @@ const applied = (m: Mutation, row: DbRow): MutationResult => ({
  * `server_seq` est exactement l'ordre de validation, et un téléphone qui tire « tout ce qui
  * dépasse mon curseur » ne peut pas rater un changement validé en retard.
  */
-async function lockCompany(tx: Tx, companyId: string): Promise<void> {
+export async function lockCompany(tx: Tx, companyId: string): Promise<void> {
   await tx.$queryRaw`SELECT last_seq FROM sync_state WHERE company_id = ${companyId}::uuid FOR UPDATE`;
 }
 
-async function nextSeq(tx: Tx, companyId: string): Promise<bigint> {
+export async function nextSeq(tx: Tx, companyId: string): Promise<bigint> {
   const rows = await tx.$queryRaw<{ last_seq: bigint }[]>`
     UPDATE sync_state SET last_seq = last_seq + 1
     WHERE company_id = ${companyId}::uuid
@@ -134,6 +137,11 @@ async function auditLockedChange(
   });
 }
 
+/** Une ligne rattachée à un chantier n'est modifiable que si ce chantier est dans le périmètre. */
+function rowInScope(ctx: SyncContext, row: DbRow): boolean {
+  return !('projectId' in row) || canWriteProject(ctx.scope, row.projectId);
+}
+
 /** Applique une mutation. Un refus métier est un RÉSULTAT (pas une exception). */
 async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<MutationResult> {
   const definition = ENTITY_DEFINITIONS[m.entity];
@@ -149,6 +157,10 @@ async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<Mut
     const payload = parsed.data;
     if (touchesHiddenAmounts(ctx.role, definition.amountFields, payload)) {
       return rejected(m, 'forbidden');
+    }
+    // Chef de chantier : uniquement sur les chantiers où il est affecté.
+    if ('projectId' in payload && !canWriteProject(ctx.scope, payload.projectId)) {
+      return rejected(m, 'forbidden', 'chantier non affecté');
     }
 
     // Identifiant déjà connu : la création a déjà eu lieu (autre mutation, même ligne).
@@ -214,6 +226,7 @@ async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<Mut
 
     const row = await resolveRow(tx, repo, ctx, m);
     if (!row || row.deletedAt) return rejected(m, 'not_found');
+    if (!rowInScope(ctx, row)) return rejected(m, 'forbidden', 'chantier non affecté');
 
     const locked = config.isLocked?.(row) ?? false;
     if (locked && !canOverrideLock(ctx.role)) return rejected(m, 'locked');
@@ -240,6 +253,7 @@ async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<Mut
   // Suppression logique. Supprimer une ligne absente ou déjà supprimée est un succès (idempotence).
   const row = await resolveRow(tx, repo, ctx, m);
   if (!row || row.deletedAt) return { mutationId: m.mutationId, status: 'applied' };
+  if (!rowInScope(ctx, row)) return rejected(m, 'forbidden', 'chantier non affecté');
 
   const locked = config.isLocked?.(row) ?? false;
   if (locked && !canOverrideLock(ctx.role)) return rejected(m, 'locked');

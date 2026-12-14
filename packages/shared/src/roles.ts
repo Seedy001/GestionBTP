@@ -35,3 +35,17 @@ export function canOverrideLock(role: Role): boolean {
 export function canSync(role: Role): boolean {
   return role !== 'viewer';
 }
+
+/**
+ * Rôles limités aux chantiers où ils sont affectés (table project_members) :
+ * ils ne reçoivent que ces chantiers et ne peuvent écrire que sur eux.
+ * Les autres rôles voient toute l'entreprise.
+ */
+export function isProjectScoped(role: Role): boolean {
+  return role === 'foreman';
+}
+
+/** Rôles autorisés à valider les pointages (conducteur de travaux et patron). */
+export function canValidateAttendance(role: Role): boolean {
+  return role === 'owner' || role === 'manager';
+}
