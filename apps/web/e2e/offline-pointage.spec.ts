@@ -111,10 +111,12 @@ test('coupure en plein envoi : la réponse perdue ne crée aucun doublon', async
   const wasPointed = (await row.getAttribute('data-status')) !== 'none';
   await row.click();
 
+  // Juste après l'appui, l'indicateur peut encore afficher l'état d'avant (« Tout est
+  // synchronisé ») : on attend d'abord que l'envoi coupé ait bien eu lieu.
+  await expect.poll(() => dropped, { timeout: 15_000 }).toBe(true);
   await expect(page.getByTestId('sync-indicator')).toHaveText('Tout est synchronisé', {
     timeout: 45_000,
   });
-  expect(dropped).toBe(true);
   const after = await serverAttendances(request);
   expect(after).toHaveLength(wasPointed ? before : before + 1);
   expect(new Set(after.map((r) => r.workerId)).size).toBe(after.length);
