@@ -106,5 +106,26 @@ export const pullResponseSchema = z.object({
   /** Curseur à renvoyer au prochain appel. */
   nextCursor: z.number().int().nonnegative(),
   hasMore: z.boolean(),
+  /**
+   * Empreinte du périmètre visible par le compte (chantiers affectés, ouvriers de ces
+   * chantiers). Quand elle change, le téléphone repart de zéro : des lignes anciennes peuvent
+   * entrer dans son périmètre sans avoir changé, donc sans passer par le curseur.
+   */
+  scope: z.string().optional(),
 });
 export type PullResponse = z.infer<typeof pullResponseSchema>;
+
+/** Relecture de lignes précises (annulation d'une modification refusée). */
+export const MAX_FETCH_IDS = 100;
+
+export const fetchRowsRequestSchema = z.object({
+  entity: syncEntitySchema,
+  ids: z.array(z.uuid()).min(1).max(MAX_FETCH_IDS),
+});
+export type FetchRowsRequest = z.infer<typeof fetchRowsRequestSchema>;
+
+export const fetchRowsResponseSchema = z.object({
+  /** Version serveur actuelle des lignes trouvées. Une ligne absente n'existe pas (ou plus). */
+  changes: z.array(changeSchema),
+});
+export type FetchRowsResponse = z.infer<typeof fetchRowsResponseSchema>;

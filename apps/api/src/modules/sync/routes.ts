@@ -1,7 +1,10 @@
 import {
+  type Change,
+  type FetchRowsResponse,
   type MutationResult,
   type PushResponse,
   canSync,
+  fetchRowsRequestSchema,
   pullQuerySchema,
   pushRequestSchema,
 } from '@chantier/shared';
@@ -10,6 +13,9 @@ import { AppError, forbidden } from '../../lib/errors';
 import { getAuth } from '../../plugins/auth';
 import { pullChanges } from './pull';
 import { processMutation } from './push';
+import { repository, SERVER_ENTITIES } from './registry';
+import { loadScope, scopeFilter } from './scope';
+import { serializeRow } from './serialize';
 
 export async function syncRoutes(app: FastifyInstance): Promise<void> {
   const { prisma } = app;
@@ -25,7 +31,8 @@ export async function syncRoutes(app: FastifyInstance): Promise<void> {
     if (!canSync(auth.role)) throw forbidden();
     const body = pushRequestSchema.parse(request.body);
 
-    const context = { ...auth, deviceId: body.deviceId };
+    const scope = await loadScope(prisma, auth);
+    const context = { ...auth, deviceId: body.deviceId, scope };
     const results: MutationResult[] = [];
     for (const mutation of body.mutations) {
       try {
@@ -48,6 +55,31 @@ export async function syncRoutes(app: FastifyInstance): Promise<void> {
     const auth = getAuth(request);
     if (!canSync(auth.role)) throw forbidden();
     const query = pullQuerySchema.parse(request.query);
-    return pullChanges(prisma, auth, query.cursor, query.limit);
+    const scope = await loadScope(prisma, auth);
+    return pullChanges(prisma, auth, query.cursor, query.limit, scope);
+  });
+
+  /**
+   * Relit la version serveur de lignes précises, dans le périmètre du compte.
+   * Sert à annuler sur le téléphone une modification refusée (retour à la version serveur).
+   */
+  app.post('/fetch', guarded, async (request) => {
+    const auth = getAuth(request);
+    if (!canSync(auth.role)) throw forbidden();
+    const body = fetchRowsRequestSchema.parse(request.body);
+    const scope = await loadScope(prisma, auth);
+
+    const rows = await repository(prisma, SERVER_ENTITIES[body.entity].model).findMany({
+      where: { companyId: auth.companyId, id: { in: body.ids }, ...scopeFilter(scope, body.entity) },
+    });
+    const changes: Change[] = rows.map((row) => ({
+      entity: body.entity,
+      id: row.id,
+      serverSeq: Number(row.serverSeq),
+      deleted: row.deletedAt !== null,
+      data: serializeRow(body.entity, row, auth.role),
+    }));
+    const response: FetchRowsResponse = { changes };
+    return response;
   });
 }

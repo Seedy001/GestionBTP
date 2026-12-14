@@ -6,6 +6,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { App } from './app/App';
 import './i18n';
 import './index.css';
+import { listenForInstall } from './lib/install';
 import { applyTextScale } from './lib/textScale';
 
 applyTextScale();
@@ -17,6 +18,9 @@ registerSW({ immediate: true });
 // Demande au navigateur de ne pas effacer les données locales s'il manque de place
 // (elles peuvent contenir des saisies pas encore envoyées).
 void navigator.storage?.persist?.();
+
+// Garde la proposition d'installation du navigateur pour l'écran « Plus ».
+listenForInstall();
 
 const queryClient = new QueryClient({
   defaultOptions: {

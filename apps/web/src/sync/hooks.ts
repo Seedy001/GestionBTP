@@ -1,6 +1,7 @@
 import type { SyncStatus } from '@chantier/sync-client';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useSyncExternalStore } from 'react';
+import { PENDING_ALERT_MS } from '@chantier/sync-client';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { db, session, syncClient } from './runtime';
 import type { SessionState } from './session';
 
@@ -53,4 +54,25 @@ export function useSyncIndicator(): { state: SyncIndicatorState; pending: number
   else state = 'synced';
 
   return { state, pending, errors };
+}
+
+/** Heure courante, rafraîchie chaque minute (assez pour une alerte comptée en heures). */
+export function useNow(intervalMs = 60_000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(timer);
+  }, [intervalMs]);
+  return now;
+}
+
+/**
+ * Saisie la plus ancienne encore sur le téléphone, et si elle attend depuis plus de 24 h.
+ * Au-delà, le téléphone risque de perdre des journées de travail (casse, vol, nettoyage du navigateur).
+ */
+export function useStalePending(): { since: string | null; stale: boolean } {
+  const since = useLiveQuery(() => syncClient.oldestPendingAt()) ?? null;
+  const now = useNow();
+  const stale = since !== null && now - new Date(since).getTime() > PENDING_ALERT_MS;
+  return { since, stale };
 }

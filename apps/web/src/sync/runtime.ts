@@ -1,7 +1,10 @@
 import {
+  type FetchRowsRequest,
+  type FetchRowsResponse,
   type PullResponse,
   type PushRequest,
   type PushResponse,
+  fetchRowsResponseSchema,
   pullResponseSchema,
   pushResponseSchema,
 } from '@chantier/shared';
@@ -32,6 +35,11 @@ class HttpTransport implements SyncTransport {
   async pull(cursor: number, limit: number): Promise<PullResponse> {
     const body = await this.call(`/sync/pull?cursor=${cursor}&limit=${limit}`, { method: 'GET' });
     return pullResponseSchema.parse(body);
+  }
+
+  async fetchRows(request: FetchRowsRequest): Promise<FetchRowsResponse> {
+    const body = await this.call('/sync/fetch', { method: 'POST', body: JSON.stringify(request) });
+    return fetchRowsResponseSchema.parse(body);
   }
 }
 

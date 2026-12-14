@@ -59,6 +59,10 @@ const META_CURSOR = 'cursor';
 const META_DEVICE = 'deviceId';
 const META_USER = 'userId';
 const META_LAST_SYNC = 'lastSyncedAt';
+const META_SCOPE = 'scope';
+
+/** Au-delà, une saisie qui attend l'envoi est signalée : le téléphone doit retrouver du réseau. */
+export const PENDING_ALERT_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Moteur offline-first.
@@ -140,6 +144,7 @@ export class SyncClient {
       for (const entity of SYNC_ENTITIES) await this.db.entityTable(entity).clear();
       await this.db.meta.delete(META_CURSOR);
       await this.db.meta.delete(META_LAST_SYNC);
+      await this.db.meta.delete(META_SCOPE);
       await this.db.setMeta(META_USER, userId);
     });
     this.setStatus({ lastSyncedAt: null, lastError: null });
@@ -234,6 +239,7 @@ export class SyncClient {
       ...mutation,
       mutationId: uuidv7(),
       clientTimestamp: timestamp,
+      queuedAt: timestamp,
       status: 'pending',
       attempts: 0,
     });
@@ -379,18 +385,50 @@ export class SyncClient {
 
   private async pullAll(report: SyncReport): Promise<void> {
     let cursor = (await this.db.getMeta<number>(META_CURSOR)) ?? 0;
+    let knownScope = await this.db.getMeta<string>(META_SCOPE);
     for (;;) {
       const page = await this.transport.pull(cursor, this.pullLimit);
+
+      // Le périmètre du compte a changé (nouvelle affectation à un chantier, affectation
+      // retirée) : des lignes anciennes, donc sous le curseur, sont entrées ou sorties.
+      // On repart de zéro, sans jamais toucher aux saisies pas encore confirmées.
+      if (page.scope !== undefined && page.scope !== knownScope && cursor > 0) {
+        await this.resetForScope(page.scope);
+        knownScope = page.scope;
+        cursor = 0;
+        continue;
+      }
+
       // Les lignes de la page et le nouveau curseur sont enregistrés ensemble : si l'application
       // est fermée au milieu, on reprendra exactement où on en était.
       await this.db.transaction('rw', this.db.tables, async () => {
         for (const change of page.changes) await this.applyChange(change);
         await this.db.setMeta(META_CURSOR, page.nextCursor);
+        if (page.scope !== undefined) await this.db.setMeta(META_SCOPE, page.scope);
       });
+      if (page.scope !== undefined) knownScope = page.scope;
       report.pulled += page.changes.length;
       cursor = page.nextCursor;
       if (!page.hasMore) return;
     }
+  }
+
+  /**
+   * Vide les données reçues du serveur pour les recevoir à nouveau depuis le début.
+   * Les lignes qui ont une saisie dans la file (en attente ou refusée) sont gardées.
+   */
+  private async resetForScope(scope: string): Promise<void> {
+    await this.db.transaction('rw', this.db.tables, async () => {
+      const queued = await this.db.outbox.toArray();
+      const keep = new Set(queued.map((entry) => `${entry.entity}:${entry.entityId}`));
+      for (const entity of SYNC_ENTITIES) {
+        const table = this.db.entityTable(entity);
+        const ids = (await table.toCollection().primaryKeys()) as string[];
+        await table.bulkDelete(ids.filter((id) => !keep.has(`${entity}:${id}`)));
+      }
+      await this.db.setMeta(META_CURSOR, 0);
+      await this.db.setMeta(META_SCOPE, scope);
+    });
   }
 
   /**
@@ -438,6 +476,54 @@ export class SyncClient {
       sentAt: undefined,
       lastError: undefined,
     });
+  }
+
+  /**
+   * Annule une modification refusée : la saisie quitte la file et la ligne revient à la
+   * version du serveur. Si le serveur n'a pas (ou plus) cette ligne, elle disparaît du
+   * téléphone avec les autres saisies qui la visent (elles seraient refusées à leur tour).
+   *
+   * Demande le réseau (la version serveur est relue) : lève une TransportError sinon,
+   * sans rien changer.
+   */
+  async discardFailed(localSeq: number): Promise<void> {
+    const entry = await this.db.outbox.get(localSeq);
+    if (!entry || entry.status !== 'error') return;
+
+    let server: Change | undefined;
+    try {
+      const { changes } = await this.transport.fetchRows({
+        entity: entry.entity,
+        ids: [entry.entityId],
+      });
+      server = changes.find((change) => change.id === entry.entityId);
+    } catch (error) {
+      throw toTransportError(error);
+    }
+
+    await this.db.transaction('rw', this.db.tables, async () => {
+      const table = this.db.entityTable(entry.entity);
+      if (!server) {
+        await this.db.outbox
+          .where('[entity+entityId]')
+          .equals([entry.entity, entry.entityId])
+          .delete();
+        await table.delete(entry.entityId);
+        return;
+      }
+      await this.db.outbox.delete(localSeq);
+      // Version serveur, puis les saisies encore en attente rejouées par-dessus.
+      await this.applyChange(server);
+    });
+  }
+
+  /**
+   * Heure d'entrée dans la file de la plus ancienne saisie pas encore envoyée, ou `null`.
+   * Au-delà de PENDING_ALERT_MS, l'application prévient l'utilisateur.
+   */
+  async oldestPendingAt(): Promise<string | null> {
+    const oldest = await this.db.outbox.where('status').equals('pending').first();
+    return oldest ? (oldest.queuedAt ?? oldest.clientTimestamp) : null;
   }
 
   /** Export JSON de la file locale, à transmettre au support en cas de problème. */

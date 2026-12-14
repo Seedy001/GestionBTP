@@ -3,12 +3,13 @@ import {
   type SessionCompany,
   type SessionUser,
   loginRequestSchema,
+  normalizePhone,
   logoutRequestSchema,
   refreshRequestSchema,
   registerRequestSchema,
   uuidv7,
 } from '@chantier/shared';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Db } from '../../db';
 import { audit } from '../../lib/audit';
 import { randomToken, sha256 } from '../../lib/crypto';
@@ -102,9 +103,46 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     };
   }
 
-  // Limite stricte sur les routes sensibles (anti force brute).
+  // Limites strictes sur les routes sensibles (anti force brute).
+  // Plusieurs téléphones d'un chantier peuvent partager la même adresse IP (réseau mobile de
+  // l'opérateur, partage de connexion) : on ne limite donc pas seulement par adresse IP.
+  const bodyField = (request: FastifyRequest, field: string): string | null => {
+    const value = (request.body as Record<string, unknown> | null | undefined)?.[field];
+    return typeof value === 'string' && value.length > 0 && value.length <= 512 ? value : null;
+  };
+
+  /** Inscription : par adresse IP. */
   const strictLimit = {
     config: { rateLimit: { max: app.loginRateLimit, timeWindow: '1 minute' } },
+  };
+
+  /** Connexion : par numéro ET adresse IP (deux personnes derrière la même IP ne se gênent pas). */
+  const loginLimit = {
+    config: {
+      rateLimit: {
+        max: app.loginRateLimit,
+        timeWindow: '1 minute',
+        // Après lecture du corps de la requête, pour connaître le numéro.
+        hook: 'preHandler' as const,
+        keyGenerator: (request: FastifyRequest) =>
+          `login:${normalizePhone(bodyField(request, 'phone') ?? '')}:${request.ip}`,
+      },
+    },
+  };
+
+  /** Renouvellement de session : par jeton (donc par appareil), quelle que soit l'adresse IP. */
+  const refreshLimit = {
+    config: {
+      rateLimit: {
+        max: app.loginRateLimit,
+        timeWindow: '1 minute',
+        hook: 'preHandler' as const,
+        keyGenerator: (request: FastifyRequest) => {
+          const token = bodyField(request, 'refreshToken');
+          return token ? `refresh:${sha256(token)}` : `refresh-ip:${request.ip}`;
+        },
+      },
+    },
   };
 
   /** Création d'une entreprise et de son compte patron. Désactivable par ALLOW_REGISTRATION. */
@@ -144,7 +182,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     return reply.status(201).send(session);
   });
 
-  app.post('/login', strictLimit, async (request) => {
+  app.post('/login', loginLimit, async (request) => {
     const body = loginRequestSchema.parse(request.body);
 
     const user = await prisma.user.findUnique({
@@ -166,7 +204,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
    * Renouvelle le jeton d'accès. Le jeton de rafraîchissement n'est PAS remplacé (voir schéma) :
    * son expiration est simplement repoussée.
    */
-  app.post('/refresh', strictLimit, async (request) => {
+  app.post('/refresh', refreshLimit, async (request) => {
     const body = refreshRequestSchema.parse(request.body);
 
     const session = await prisma.refreshToken.findUnique({
@@ -179,7 +217,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       session.expiresAt > new Date() &&
       session.deviceId === body.deviceId &&
       session.user.active &&
-      !session.user.deletedAt;
+      !session.user.deletedAt &&
+      // Comme à la connexion : une entreprise supprimée n'a plus accès.
+      !session.user.company.deletedAt;
     if (!valid) throw unauthorized('session_expired');
 
     await prisma.refreshToken.update({

@@ -231,6 +231,65 @@ describe('limitation du taux de requêtes', () => {
       await closeTestApp(limited);
     }
   });
+
+  it('compte la connexion par numéro : un autre numéro derrière la même adresse IP passe', async () => {
+    const colleague = await addUser(ctx, owner, 'foreman');
+    const limited = await createTestApp({ loginRateLimit: 3 });
+    try {
+      for (let i = 0; i < 3; i++) {
+        await http(limited)
+          .post('/auth/login')
+          .send({ phone: owner.phone, password: 'faux-mot-de-passe', deviceId: 'device-a' })
+          .expect(401);
+      }
+      // Même numéro saisi autrement (format local) : toujours bloqué.
+      const local = owner.phone.replace('+221', '');
+      await http(limited)
+        .post('/auth/login')
+        .send({ phone: local, password: PASSWORD, deviceId: 'device-a' })
+        .expect(429);
+      // Collègue sur le même réseau (même adresse IP) : non bloqué.
+      await http(limited)
+        .post('/auth/login')
+        .send({ phone: colleague.phone, password: PASSWORD, deviceId: 'device-b' })
+        .expect(200);
+    } finally {
+      await closeTestApp(limited);
+    }
+  });
+
+  it('limite le renouvellement de session par appareil, pas par adresse IP', async () => {
+    const colleague = await addUser(ctx, owner, 'foreman');
+    const limited = await createTestApp({ loginRateLimit: 3 });
+    try {
+      const refresh = (account: Account) =>
+        http(limited)
+          .post('/auth/refresh')
+          .send({ refreshToken: account.refreshToken, deviceId: account.deviceId });
+      for (let i = 0; i < 3; i++) expect((await refresh(owner)).status).toBe(200);
+      expect((await refresh(owner)).status).toBe(429);
+      expect((await refresh(colleague)).status).toBe(200);
+    } finally {
+      await closeTestApp(limited);
+    }
+  });
+});
+
+describe('entreprise supprimée', () => {
+  it('le renouvellement de session et les jetons en cours sont refusés', async () => {
+    await http(ctx).get('/auth/me').set(bearer(owner)).expect(200);
+    await ctx.prisma.company.update({
+      where: { id: owner.companyId },
+      data: { deletedAt: new Date() },
+    });
+
+    const res = await http(ctx)
+      .post('/auth/refresh')
+      .send({ refreshToken: owner.refreshToken, deviceId: owner.deviceId });
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('session_expired');
+    await http(ctx).get('/auth/me').set(bearer(owner)).expect(401);
+  });
 });
 
 describe('chiffrement des champs sensibles', () => {

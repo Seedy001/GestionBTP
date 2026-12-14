@@ -1,12 +1,29 @@
 import { formatDate, formatTime } from '@chantier/shared';
+import { TransportError } from '@chantier/sync-client';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Download, LogOut, RefreshCw, RotateCcw } from 'lucide-react';
+import {
+  AlertTriangle,
+  Download,
+  HardDrive,
+  LogOut,
+  RefreshCw,
+  RotateCcw,
+  Smartphone,
+  Undo2,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import pkg from '../../../package.json';
 import { Button, Card, ConfirmDialog, PageTitle } from '../../components/ui';
+import { promptInstall, useInstallState } from '../../lib/install';
+import { formatMegabytes, requestPersistence, useStorageInfo } from '../../lib/storage';
 import { type TextScale, getTextScale, setTextScale, TEXT_SCALES } from '../../lib/textScale';
-import { useOutboxCounts, useSession, useSyncStatus } from '../../sync/hooks';
+import {
+  useOutboxCounts,
+  useSession,
+  useStalePending,
+  useSyncStatus,
+} from '../../sync/hooks';
 import { db, session, syncClient } from '../../sync/runtime';
 
 /** Export de secours de la file locale : partage (WhatsApp, e-mail) si possible, sinon téléchargement. */
@@ -33,6 +50,21 @@ function SyncPanel() {
   const { t } = useTranslation();
   const status = useSyncStatus();
   const failed = useLiveQuery(() => db.outbox.where('status').equals('error').toArray()) ?? [];
+  const { since, stale } = useStalePending();
+  const [discarding, setDiscarding] = useState<number | null>(null);
+  const [discardError, setDiscardError] = useState<number | null>(null);
+
+  /** Abandonne la modification refusée : le téléphone reprend la version du serveur. */
+  const discard = async (localSeq: number) => {
+    setDiscarding(null);
+    setDiscardError(null);
+    try {
+      await syncClient.discardFailed(localSeq);
+    } catch (error) {
+      if (error instanceof TransportError) setDiscardError(localSeq);
+      else throw error;
+    }
+  };
 
   return (
     <Card>
@@ -66,6 +98,13 @@ function SyncPanel() {
         <p className="-mt-1 text-sm text-muted">{t('sync.exportHelp')}</p>
       </div>
 
+      {stale && since && (
+        <p className="mt-4 flex gap-2 rounded-xl bg-warn-soft p-3 text-base font-semibold">
+          <AlertTriangle aria-hidden="true" className="size-6 shrink-0 text-warn" />
+          {t('sync.staleSince', { date: formatDate(since), time: formatTime(since) })}
+        </p>
+      )}
+
       {failed.length > 0 && (
         <div className="mt-4 border-t-2 border-line pt-4">
           <h3 className="text-lg font-bold text-danger">{t('sync.errorsTitle')}</h3>
@@ -90,10 +129,107 @@ function SyncPanel() {
                 >
                   {t('sync.retryItem')}
                 </Button>
+                <Button
+                  variant="secondary"
+                  icon={Undo2}
+                  className="mt-2"
+                  onClick={() => setDiscarding(entry.localSeq!)}
+                >
+                  {t('sync.discardItem')}
+                </Button>
+                {discardError === entry.localSeq && (
+                  <p role="alert" className="mt-2 text-sm font-bold text-danger">
+                    {t('sync.discardOffline')}
+                  </p>
+                )}
               </li>
             ))}
           </ul>
         </div>
+      )}
+
+      {discarding !== null && (
+        <ConfirmDialog
+          title={t('sync.discardConfirmTitle')}
+          confirmLabel={t('sync.discardItem')}
+          cancelLabel={t('common.cancel')}
+          onConfirm={() => void discard(discarding)}
+          onCancel={() => setDiscarding(null)}
+        >
+          <p>{t('sync.discardConfirmBody')}</p>
+        </ConfirmDialog>
+      )}
+    </Card>
+  );
+}
+
+/** État du stockage du téléphone et invitation à installer l'application. */
+function StoragePanel() {
+  const { t } = useTranslation();
+  const [info, reload] = useStorageInfo();
+  const install = useInstallState();
+
+  const protect = async () => {
+    await requestPersistence();
+    reload();
+  };
+
+  return (
+    <Card>
+      <h2 className="flex items-center gap-2 text-xl font-bold">
+        <HardDrive aria-hidden="true" className="size-6" strokeWidth={2.25} />
+        {t('storage.title')}
+      </h2>
+      {info && (
+        <div data-testid="storage-state">
+          <p
+            className={`mt-2 text-base font-semibold ${
+              info.persisted ? 'text-ok' : 'text-danger'
+            }`}
+          >
+            {info.persisted === true
+              ? t('storage.protected')
+              : info.persisted === false
+                ? t('storage.notProtected')
+                : t('storage.unknown')}
+          </p>
+          {info.usedBytes !== null && info.quotaBytes !== null && (
+            <p className="text-sm text-muted">
+              {t('storage.usage', {
+                used: formatMegabytes(info.usedBytes),
+                quota: formatMegabytes(info.quotaBytes),
+              })}
+            </p>
+          )}
+          {info.persisted === false && (
+            <>
+              <p className="mt-1 text-sm text-ink-soft">{t('storage.notProtectedHelp')}</p>
+              <Button variant="secondary" className="mt-3" onClick={() => void protect()}>
+                {t('storage.protect')}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+
+      {install !== 'installed' && install !== 'unavailable' && (
+        <div className="mt-4 border-t-2 border-line pt-4">
+          <h3 className="flex items-center gap-2 text-lg font-bold">
+            <Smartphone aria-hidden="true" className="size-6" strokeWidth={2.25} />
+            {t('storage.installTitle')}
+          </h3>
+          <p className="mt-1 text-base text-ink-soft">{t('storage.installWhy')}</p>
+          {install === 'available' ? (
+            <Button className="mt-3" onClick={() => void promptInstall()}>
+              {t('storage.install')}
+            </Button>
+          ) : (
+            <p className="mt-2 text-base font-semibold">{t('storage.installIos')}</p>
+          )}
+        </div>
+      )}
+      {install === 'installed' && (
+        <p className="mt-3 text-sm text-muted">{t('storage.installed')}</p>
       )}
     </Card>
   );
@@ -122,6 +258,8 @@ export function MorePage() {
         )}
 
         <SyncPanel />
+
+        <StoragePanel />
 
         <Card>
           <fieldset>

@@ -4,6 +4,7 @@ import {
   type Account,
   type TestContext,
   addUser,
+  assign,
   closeTestApp,
   createTestApp,
   http,
@@ -32,6 +33,7 @@ beforeEach(async () => {
   manager = await addUser(ctx, owner, 'manager');
   foreman = await addUser(ctx, owner, 'foreman');
   site = await seedSite(ctx, owner);
+  await assign(ctx, owner, foreman, site.projectId);
 });
 
 const pointage = (overrides: Record<string, unknown> = {}) => ({
@@ -98,7 +100,13 @@ describe('pull', () => {
   it('renvoie les changements dans l’ordre, avec dates et montants au bon format', async () => {
     const { changes, cursor } = await pullAll(ctx, owner);
 
-    expect(changes.map((c) => c.entity)).toEqual(['project', 'lot', 'worker', 'projectWorker']);
+    expect(changes.map((c) => c.entity)).toEqual([
+      'project',
+      'lot',
+      'worker',
+      'projectWorker',
+      'projectMember',
+    ]);
     const seqs = changes.map((c) => c.serverSeq);
     expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
     expect(cursor).toBe(seqs[seqs.length - 1]);
@@ -132,12 +140,12 @@ describe('pull', () => {
       pages += 1;
       if (!page.hasMore) break;
     }
-    expect(pages).toBeGreaterThanOrEqual(4); // 11 lignes par pages de 3
-    expect(seen).toHaveLength(11);
-    expect(new Set(seen).size).toBe(11);
+    expect(pages).toBeGreaterThanOrEqual(4); // 12 lignes par pages de 3
+    expect(seen).toHaveLength(12);
+    expect(new Set(seen).size).toBe(12);
 
     const empty = await pull(ctx, owner, cursor);
-    expect(empty).toEqual({ changes: [], nextCursor: cursor, hasMore: false });
+    expect(empty).toEqual({ changes: [], nextCursor: cursor, hasMore: false, scope: 'company' });
   });
 
   it('signale une suppression logique', async () => {
@@ -389,11 +397,12 @@ describe('éléments verrouillés', () => {
   beforeEach(async () => {
     attendanceId = uuidv7();
     await push(ctx, foreman, [mutation('attendance', 'create', attendanceId, pointage())]);
-    // Validation par le conducteur de travaux (l'écran de validation arrive en Phase 1).
-    await ctx.prisma.attendance.update({
-      where: { id: attendanceId },
-      data: { validatedAt: new Date(), validatedBy: manager.userId },
-    });
+    // Validation par le conducteur de travaux.
+    await http(ctx)
+      .post('/attendance/validate')
+      .set('Authorization', `Bearer ${manager.token}`)
+      .send({ projectId: site.projectId, from: '2026-11-11', to: '2026-11-11' })
+      .expect(200);
   });
 
   it('refuse au chef de chantier de modifier ou supprimer un pointage validé', async () => {

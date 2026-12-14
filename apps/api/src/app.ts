@@ -6,6 +6,7 @@ import { ZodError } from 'zod';
 import type { PrismaClient } from './db';
 import type { Env } from './env';
 import { AppError } from './lib/errors';
+import { attendanceRoutes } from './modules/attendance/routes';
 import { authRoutes } from './modules/auth/routes';
 import { syncRoutes } from './modules/sync/routes';
 import { userRoutes } from './modules/users/routes';
@@ -92,6 +93,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(authRoutes, { prefix: '/auth' });
   await app.register(userRoutes, { prefix: '/users' });
   await app.register(syncRoutes, { prefix: '/sync' });
+  await app.register(attendanceRoutes, { prefix: '/attendance' });
 
   return app;
 }
