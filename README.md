@@ -7,6 +7,9 @@ se synchronise au retour du réseau.
 installable et pointage de base. Voir [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et
 [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md).
 
+**Suite :** l'ordre des étapes de travail et leurs tickets sont dans
+[docs/ROADMAP.md](docs/ROADMAP.md). Prochaine étape : corriger les fondations (#8).
+
 ## Démarrer en moins de 10 minutes
 
 Prérequis : Node 22 ou plus, pnpm 10 (`corepack enable`), Docker.

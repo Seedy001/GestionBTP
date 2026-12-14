@@ -1,5 +1,8 @@
 # Hypothèses et points à valider
 
+Les « Phases » citées ici renvoient à l'ancien découpage. Le nouvel ordre de travail, et la
+correspondance phase → étape, est dans [ROADMAP.md](ROADMAP.md).
+
 Chaque hypothèse faite faute d'information est notée ici. Statuts : **À VALIDER** (attend une
 décision métier ou juridique), **DÉCISION** (choix technique assumé, révisable).
 
