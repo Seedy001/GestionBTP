@@ -22,6 +22,19 @@ export function checkHours(overtime: number, night: number): string | null {
   return null;
 }
 
+/**
+ * Minutes de retard saisies : vide ou 0 = durée pas notée (`null`), sinon un nombre entier
+ * de minutes entre 1 et 720. Renvoie `'invalid'` si la saisie n'est pas lisible.
+ */
+export function parseLateMinutes(value: string): number | null | 'invalid' {
+  const text = value.trim();
+  if (text === '') return null;
+  if (!/^\d+$/.test(text)) return 'invalid';
+  const minutes = Number(text);
+  if (minutes === 0) return null;
+  return minutes > 720 ? 'invalid' : minutes;
+}
+
 interface Props {
   worker: WorkerRow;
   attendance: AttendanceRow | undefined;
@@ -31,12 +44,16 @@ interface Props {
   onClose: () => void;
 }
 
-/** Détail du pointage d'un ouvrier : statut, heures supplémentaires et part faite de nuit. */
+/**
+ * Détail du pointage d'un ouvrier : statut, minutes de retard, heures supplémentaires et part
+ * faite de nuit. Le retard est seulement noté : la paie n'en retire rien.
+ */
 export function AttendanceEditor({ worker, attendance, projectId, date, enqueue, onClose }: Props) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<AttendanceStatus>(attendance?.status ?? 'present');
   const [overtime, setOvertime] = useState(String(attendance?.overtimeHours ?? 0));
   const [night, setNight] = useState(String(attendance?.nightHours ?? 0));
+  const [late, setLate] = useState(attendance?.lateMinutes ? String(attendance.lateMinutes) : '');
   const [error, setError] = useState<string | null>(null);
 
   const submit = (event: FormEvent) => {
@@ -48,6 +65,12 @@ export function AttendanceEditor({ worker, attendance, projectId, date, enqueue,
       setError(t(`attendance.errors.${problem}`));
       return;
     }
+    const parsedLate = status === 'retard' ? parseLateMinutes(late) : null;
+    if (parsedLate === 'invalid') {
+      setError(t('attendance.errors.late_invalid'));
+      return;
+    }
+    const lateMinutes = parsedLate;
     enqueue(async () => {
       // Relu au moment d'écrire : un autre appui a pu créer le pointage entre-temps.
       const existing = await db.attendance
@@ -63,9 +86,15 @@ export function AttendanceEditor({ worker, attendance, projectId, date, enqueue,
           status,
           overtimeHours,
           nightHours,
+          lateMinutes,
         });
       } else if (!existing.validatedAt) {
-        await syncClient.update('attendance', existing.id, { status, overtimeHours, nightHours });
+        await syncClient.update('attendance', existing.id, {
+          status,
+          overtimeHours,
+          nightHours,
+          lateMinutes,
+        });
       }
     });
     onClose();
@@ -107,6 +136,16 @@ export function AttendanceEditor({ worker, attendance, projectId, date, enqueue,
             ))}
           </div>
         </fieldset>
+
+        {status === 'retard' && (
+          <TextField
+            label={t('attendance.lateMinutes')}
+            inputMode="numeric"
+            value={late}
+            onChange={(e) => setLate(e.target.value)}
+            hint={t('attendance.lateHint')}
+          />
+        )}
 
         {status !== 'absent' && (
           <>

@@ -1,7 +1,7 @@
 import { uuidv7 } from '@chantier/shared';
 import ExcelJS from 'exceljs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { attendanceSheet, daysBetween } from '../src/modules/exports/documents';
+import { attendanceSheet, daysBetween, lateText } from '../src/modules/exports/documents';
 import { toWinAnsi } from '../src/modules/exports/pdf';
 import { safeFileName } from '../src/modules/exports/table';
 import {
@@ -175,9 +175,10 @@ describe('exports : état de paie', () => {
     const worker = rows.find((r) => r[0] === 'Modou Fall')!;
     // 4,5 jours à 6 000 FCFA + 2 h sup à 750 FCFA de l'heure (base 1 500, pas de majoration
     // sous les 40 h de la semaine).
-    expect(worker.slice(2, 8)).toEqual([4.5, 2, 0, 6000, 0, 28500]);
+    // Colonne « Retards » vide : aucun retard sur la période.
+    expect(worker.slice(2, 9)).toEqual([4.5, 2, 0, '', 6000, 0, 28500]);
     const total = rows.find((r) => r[0] === 'Total')!;
-    expect(total[7]).toBe(28500);
+    expect(total[8]).toBe(28500);
   });
 
   it('est réservé aux profils qui voient les montants', async () => {
@@ -229,6 +230,7 @@ describe('exports : outils', () => {
           status: 'retard',
           overtimeHours: 0,
           nightHours: 0,
+          lateMinutes: 15,
           validated: false,
           needsReview: false,
         },
@@ -238,14 +240,23 @@ describe('exports : outils', () => {
           status: 'present',
           overtimeHours: 1.5,
           nightHours: 1,
+          lateMinutes: null,
           validated: false,
           needsReview: true,
         },
       ],
       generatedAt: new Date(),
     });
-    expect(doc.rows[0]).toEqual(['A', '', 'R*', 'P+1,5!', 2, 1.5, 1]);
+    expect(doc.rows[0]).toEqual(['A', '', "R15'*", 'P+1,5!', 2, 1.5, 1, '1 (15 min)']);
     expect(doc.notes.join(' ')).toContain('2 pointage(s) pas encore validé(s)');
     expect(doc.notes.join(' ')).toContain('1 pointage(s) à vérifier');
+  });
+});
+
+describe('exports : retards', () => {
+  it('écrit le nombre de retards et leur durée', () => {
+    expect(lateText(0, 0)).toBe('');
+    expect(lateText(1, 0)).toBe('1');
+    expect(lateText(2, 35)).toBe('2 (35 min)');
   });
 });

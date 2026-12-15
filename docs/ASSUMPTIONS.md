@@ -25,10 +25,14 @@ Aucune de ces valeurs n'est codée en dur : ce sont des paramètres de l'entrepr
    suppression logique, mais ni le recueil du consentement ni les procédures d'accès et de
    suppression ne sont implémentés (Phase 6). La conformité à la loi sénégalaise sur les données
    personnelles est à vérifier avec un juriste ou la CDP avant toute mise en production.
-9. **Statut « retard ».** Compté comme une présence. Sur la paie, l'entreprise choisit le
-   nombre d'heures retirées à une journée « retard » (`lateDeductionHours`) ; **par défaut 0 :
-   la journée est payée en entier.** À décider avec le comptable : retenir le temps perdu est
-   permis, une sanction pécuniaire ne l'est pas.
+9. **Statut « retard » — DÉCISION (Metsan, 15 décembre 2026).** L'application ne retire rien de
+   la paie : une journée « retard » est payée comme une journée complète. Le chef de chantier
+   note seulement que l'ouvrier est arrivé en retard et de combien de minutes (`lateMinutes`,
+   facultatif). La durée apparaît sur la fiche de pointage (R15' = 15 minutes), sur l'écran de
+   paie et sur l'état de paie (colonne « Retards ») ; c'est le comptable ou les RH qui décident
+   d'une éventuelle retenue, hors de l'application. L'application se concentre sur le chantier.
+   Le réglage « heures retirées pour un retard » de l'étape 2 est supprimé ; une grille déjà
+   enregistrée qui le contenait reste lisible, sans retenue.
 10. **Fusion de deux pointages contradictoires — DÉCISION (Metsan, 14 décembre 2026).** Le
     statut retenu est celui de la dernière saisie arrivée ; les heures sup et les heures de nuit
     prennent le maximum (la nuit jamais au-delà des heures sup) ; la ligne est marquée « à
@@ -183,5 +187,5 @@ l'inspection du travail.
 - La validation des pointages se fait depuis « Aujourd'hui » → « Valider les pointages ». Un
   pointage « à vérifier » d'un jour passé se corrige dans l'écran de pointage (choix du jour).
 - Les données de démo ne couvrent pas encore livraisons et situations (Phases 3 et 4).
-- Le JavaScript initial pèse environ 187 Ko gzip pour un budget de 300 Ko. Les écrans de
+- Le JavaScript initial pèse environ 247 Ko gzip pour un budget de 300 Ko. Les écrans de
   gestion (chantiers, ouvriers, comptes, paie, réglages) sont chargés à la demande.

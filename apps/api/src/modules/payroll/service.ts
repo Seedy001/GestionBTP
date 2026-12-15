@@ -89,6 +89,7 @@ export async function buildPayroll(
               status: a.status,
               overtimeHours: a.overtimeHours.toNumber(),
               nightHours: a.nightHours.toNumber(),
+              lateMinutes: a.lateMinutes,
             })),
         },
         ctx,

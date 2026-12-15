@@ -30,12 +30,20 @@ const DAYS_WORKED: Record<AttendanceStatus, number> = {
 
 const WEEKDAYS = ['di', 'lu', 'ma', 'me', 'je', 've', 'sa'];
 
+/** Retards d'un ouvrier sur la période : « 2 (35 min) », « 1 » si la durée n'est pas notée. */
+export function lateText(days: number, minutes: number): string {
+  if (days === 0) return '';
+  return minutes > 0 ? `${days} (${minutes} min)` : String(days);
+}
+
 export interface SheetAttendance {
   workerId: string;
   date: string;
   status: AttendanceStatus;
   overtimeHours: number;
   nightHours: number;
+  /** Minutes de retard notées (statut « retard »), sans effet sur la paie. */
+  lateMinutes: number | null;
   validated: boolean;
   needsReview: boolean;
 }
@@ -77,6 +85,8 @@ export function attendanceSheet(input: AttendanceSheetInput): TableDocument {
     let worked = 0;
     let overtime = 0;
     let night = 0;
+    let lateDays = 0;
+    let lateMinutes = 0;
     const cells = days.map((day): Cell => {
       const entry = byKey.get(`${worker.id}|${day}`);
       if (!entry) return '';
@@ -86,28 +96,44 @@ export function attendanceSheet(input: AttendanceSheetInput): TableDocument {
       if (!entry.validated) unvalidated += 1;
       if (entry.needsReview) toReview += 1;
       let code = STATUS_CODES[entry.status];
+      if (entry.status === 'retard') {
+        lateDays += 1;
+        if (entry.lateMinutes) {
+          lateMinutes += entry.lateMinutes;
+          code += `${entry.lateMinutes}'`;
+        }
+      }
       if (entry.overtimeHours > 0) code += `+${String(entry.overtimeHours).replace('.', ',')}`;
       if (entry.needsReview) code += '!';
       else if (!entry.validated) code += '*';
       return code;
     });
-    return [worker.name, worker.trade ?? '', ...cells, worked, overtime, night];
+    return [
+      worker.name,
+      worker.trade ?? '',
+      ...cells,
+      worked,
+      overtime,
+      night,
+      lateText(lateDays, lateMinutes),
+    ];
   });
 
   const columns: Column[] = [
     { label: 'Ouvrier', width: 9 },
-    { label: 'Métier', width: 6 },
+    { label: 'Métier', width: 5.4 },
     ...days.map((day) => {
       const date = new Date(`${day}T12:00:00Z`);
       return { label: `${WEEKDAYS[date.getUTCDay()]} ${day.slice(8)}`, width: 2.6 };
     }),
     { label: 'Jours', width: 3, kind: 'number' },
     { label: 'H sup', width: 3, kind: 'number' },
-    { label: 'Dont nuit', width: 3.4, kind: 'number' },
+    { label: 'Dont nuit', width: 4, kind: 'number' },
+    { label: 'Retards', width: 4 },
   ];
 
   const notes = [
-    'Légende : P présent, A absent, ½ demi-journée, R retard ; +2 = 2 heures supplémentaires.',
+    "Légende : P présent, A absent, ½ demi-journée, R retard (R15' = 15 minutes de retard) ; +2 = 2 heures supplémentaires.",
   ];
   if (unvalidated > 0) notes.push(`* ${unvalidated} pointage(s) pas encore validé(s).`);
   if (toReview > 0) notes.push(`! ${toReview} pointage(s) à vérifier (deux saisies différentes).`);
@@ -174,6 +200,7 @@ export function payrollStatement(input: {
     line.excluded ? null : line.daysWorked,
     line.excluded ? null : line.overtimeHours,
     line.excluded ? null : line.nightHours,
+    lateText(line.lateDays, line.lateMinutes),
     line.excluded ? 'à la tâche' : line.dailyRate,
     line.excluded ? null : line.premiums,
     line.excluded ? null : line.gross,
@@ -185,6 +212,7 @@ export function payrollStatement(input: {
     { label: 'Jours', width: 3.2, kind: 'number' },
     { label: 'H sup', width: 3.2, kind: 'number' },
     { label: 'Dont nuit', width: 3.6, kind: 'number' },
+    { label: 'Retards', width: 4 },
     { label: 'Taux jour', width: 5.4, kind: 'fcfa' },
     { label: 'Majorations', width: 5.6, kind: 'fcfa' },
     { label: 'Montant brut', width: 6.2, kind: 'fcfa' },
@@ -201,6 +229,11 @@ export function payrollStatement(input: {
   if (period.lines.some((l) => l.belowSmig)) {
     notes.push('* Taux horaire inférieur au SMIG : à corriger avant paiement.');
   }
+  if (period.lines.some((l) => l.lateDays > 0)) {
+    notes.push(
+      'Retards : journées payées en entier. La durée est notée pour information ; une retenue éventuelle est à décider par le comptable ou les RH.',
+    );
+  }
   notes.push('Montants bruts, sans retenue ni avance déduite.');
 
   return {
@@ -215,7 +248,7 @@ export function payrollStatement(input: {
     ],
     columns,
     rows,
-    total: ['Total', '', null, null, null, null, null, period.total, ''],
+    total: ['Total', '', null, null, null, '', null, null, period.total, ''],
     notes,
     landscape: true,
     signatures: ['Établi par', 'Visa du patron'],

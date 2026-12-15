@@ -270,7 +270,7 @@ describe('jours fériés et réglages', () => {
       .send({
         ninea: '0012345 2G3',
         address: 'Dakar, Sicap Liberté',
-        payroll: { ...DEFAULT_PAYROLL_RULES, lateDeductionHours: 1 },
+        payroll: { ...DEFAULT_PAYROLL_RULES, smigHourly: 400 },
         logoDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
       })
       .expect(200);
@@ -278,11 +278,11 @@ describe('jours fériés et réglages', () => {
       ninea: '0012345 2G3',
       logoDataUrl: expect.any(String),
     });
-    expect(res.body.session.settings.payroll.lateDeductionHours).toBe(1);
+    expect(res.body.session.settings.payroll.smigHourly).toBe(400);
 
     // La session suivante porte la nouvelle grille.
     const read = await http(ctx).get('/company').set(bearer(manager)).expect(200);
-    expect(read.body.company.settings.payroll.lateDeductionHours).toBe(1);
+    expect(read.body.company.settings.payroll.smigHourly).toBe(400);
 
     // Grille incohérente refusée (dernière tranche bornée).
     await http(ctx)

@@ -144,10 +144,14 @@
     "nightHours": "Dont heures de nuit",
     "nightHint": "Part des heures supplémentaires faite la nuit.",
     "overtimeShort": "+{{hours}} h sup ({{night}} h nuit)",
+    "lateMinutes": "Minutes de retard",
+    "lateHint": "Notez de combien l'ouvrier est arrivé en retard. Rien n'est retiré de la paie : le comptable décide.",
+    "lateShort": "Retard {{minutes}} min",
     "errors": {
       "overtime_invalid": "Heures supplémentaires : un nombre entre 0 et 24.",
       "night_invalid": "Heures de nuit : un nombre entre 0 et 24.",
-      "night_over_overtime": "Les heures de nuit ne peuvent pas dépasser les heures supplémentaires."
+      "night_over_overtime": "Les heures de nuit ne peuvent pas dépasser les heures supplémentaires.",
+      "late_invalid": "Indiquez le retard en minutes, entre 1 et 720."
     },
     "sheetTitle": "Fiche de pointage de la semaine",
     "sheetHelp": "Du {{from}} au {{to}}, en PDF à envoyer sur WhatsApp ou en Excel."
@@ -424,6 +428,10 @@
     "sunday_other": "{{count}} h le dimanche",
     "holiday_one": "{{count}} h un jour férié",
     "holiday_other": "{{count}} h un jour férié",
+    "late_one": "{{count}} retard",
+    "late_other": "{{count}} retards",
+    "lateMinutes_one": "{{count}} retard ({{minutes}} min)",
+    "lateMinutes_other": "{{count}} retards ({{minutes}} min)",
     "premiums": "majorations {{amount}}",
     "belowSmig": "Sous le SMIG",
     "excluded": "À la tâche",
@@ -508,8 +516,6 @@
       "holidayRate": "Jour férié, de jour (%)",
       "holidayNightRate": "Jour férié, de nuit (%)"
     },
-    "lateDeduction": "Heures retirées pour un retard",
-    "lateDeductionHint": "0 : la journée est payée en entier. À décider avec votre comptable.",
     "smig": "SMIG horaire (FCFA)",
     "smigHint": "Un ouvrier payé moins que ce taux est signalé.",
     "resetGrid": "Revenir aux taux proposés",
