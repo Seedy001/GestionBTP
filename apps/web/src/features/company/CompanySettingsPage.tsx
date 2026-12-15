@@ -43,7 +43,6 @@ interface Draft {
   weeklyThresholdHours: string;
   bands: BandDraft[];
   rates: Record<(typeof RATE_FIELDS)[number], string>;
-  lateDeductionHours: string;
   smigHourly: string;
 }
 
@@ -55,7 +54,6 @@ function rulesDraft(rules: PayrollRules) {
     weeklyThresholdHours: str(rules.weeklyThresholdHours),
     bands: rules.bands.map((b) => ({ upToHour: str(b.upToHour), rate: str(b.rate) })),
     rates: Object.fromEntries(RATE_FIELDS.map((f) => [f, str(rules[f])])) as Draft['rates'],
-    lateDeductionHours: str(rules.lateDeductionHours),
     smigHourly: str(rules.smigHourly),
   };
 }
@@ -87,7 +85,6 @@ export function draftToUpdate(draft: Draft): CompanyUpdate | null {
     sundayNightRate: num(draft.rates.sundayNightRate),
     holidayRate: num(draft.rates.holidayRate),
     holidayNightRate: num(draft.rates.holidayNightRate),
-    lateDeductionHours: num(draft.lateDeductionHours),
     smigHourly: num(draft.smigHourly),
   };
   const update: CompanyUpdate = {
@@ -335,13 +332,6 @@ function CompanyForm({ company }: { company: CompanyProfile }) {
             onChange={(e) => set('rates', { ...draft.rates, [field]: e.target.value })}
           />
         ))}
-        <TextField
-          label={t('company.lateDeduction')}
-          inputMode="decimal"
-          value={draft.lateDeductionHours}
-          onChange={(e) => set('lateDeductionHours', e.target.value)}
-          hint={t('company.lateDeductionHint')}
-        />
         <TextField
           label={t('company.smig')}
           inputMode="decimal"

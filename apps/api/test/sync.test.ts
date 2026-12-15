@@ -354,6 +354,29 @@ describe('conflits', () => {
     expect(changes.find((c) => c.id === first)!.data).toMatchObject({ needsReview: true });
   });
 
+  it('retard : la durée est gardée, envoyée au téléphone et la plus longue gagne à la fusion', async () => {
+    const first = uuidv7();
+    await push(ctx, foreman, [
+      mutation('attendance', 'create', first, pointage({ status: 'retard', lateMinutes: 10 })),
+    ]);
+    const { results } = await push(ctx, manager, [
+      mutation('attendance', 'create', uuidv7(), pointage({ status: 'retard', lateMinutes: 25 })),
+    ]);
+    expect(results[0]).toMatchObject({ status: 'merged', canonicalId: first, needsReview: true });
+    const row = await ctx.prisma.attendance.findUniqueOrThrow({ where: { id: first } });
+    expect(row.lateMinutes).toBe(25);
+
+    const { changes } = await pullAll(ctx, foreman);
+    expect(changes.find((c) => c.id === first)!.data).toMatchObject({ lateMinutes: 25 });
+
+    // Une saisie « présent » efface la durée : elle n'a de sens qu'avec un retard.
+    await push(ctx, owner, [
+      mutation('attendance', 'create', uuidv7(), pointage({ status: 'present' })),
+    ]);
+    const after = await ctx.prisma.attendance.findUniqueOrThrow({ where: { id: first } });
+    expect(after).toMatchObject({ status: 'present', lateMinutes: null });
+  });
+
   it('deux saisies identiques fusionnent sans alerte', async () => {
     await push(ctx, foreman, [mutation('attendance', 'create', uuidv7(), pointage())]);
     const { results } = await push(ctx, manager, [

@@ -35,7 +35,12 @@ type PeriodWithLines = Prisma.PayPeriodGetPayload<{ include: { lines: true } }>;
 function toDetail(period: PeriodWithLines): PayPeriodDetail {
   const lines = period.lines
     .filter((line) => !line.deletedAt)
-    .map((line) => line.details as unknown as PayrollLine)
+    // Les paies clôturées avant le suivi des retards n'ont pas ces deux champs.
+    .map((line) => {
+      const details = line.details as unknown as Partial<PayrollLine>;
+      return { ...details, lateDays: details.lateDays ?? 0, lateMinutes: details.lateMinutes ?? 0 };
+    })
+    .map((line) => line as PayrollLine)
     .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   return {
     id: period.id,

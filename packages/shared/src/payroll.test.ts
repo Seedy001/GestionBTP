@@ -154,13 +154,22 @@ describe('calcul de la paie', () => {
     expect(line.gross).toBe(58_000 + 14_800);
   });
 
-  it('demi-journée et retard (avec ou sans retenue)', () => {
-    const days = week(['demi_journee', 'retard']);
-    expect(computeWorkerPay({ ...WORKER, days }, ctx()).hours.total).toBe(12);
-    const withDeduction = { ...DEFAULT_PAYROLL_RULES, lateDeductionHours: 1 };
-    const line = computeWorkerPay({ ...WORKER, days }, ctx(withDeduction));
-    expect(line.hours.total).toBe(11);
-    expect(line.daysWorked).toBe(1.5);
+  it('demi-journée, et retard payé en entier avec sa durée notée', () => {
+    const days = week(['demi_journee', 'retard', 'retard', 'present'], {
+      1: { lateMinutes: 20 },
+      2: { lateMinutes: null },
+    });
+    const line = computeWorkerPay({ ...WORKER, days }, ctx());
+    // Le retard ne retire rien : 4 + 8 + 8 + 8 heures.
+    expect(line.hours.total).toBe(28);
+    expect(line.daysWorked).toBe(3.5);
+    expect(line.lateDays).toBe(2);
+    expect(line.lateMinutes).toBe(20);
+  });
+
+  it('une ancienne grille avec une retenue pour retard reste lisible, sans retenue', () => {
+    const old = { ...DEFAULT_PAYROLL_RULES, lateDeductionHours: 1 };
+    expect(payrollRulesSchema.parse(old)).toEqual(DEFAULT_PAYROLL_RULES);
   });
 
   it('les semaines sont comptées séparément', () => {

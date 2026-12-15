@@ -98,6 +98,8 @@ export function AttendancePage() {
       } else if (!existing.validatedAt) {
         await syncClient.update('attendance', existing.id, {
           status: existing.status === 'present' ? 'absent' : 'present',
+          // La durée d'un retard ne reste pas sur un pointage qui n'est plus « retard ».
+          ...(existing.lateMinutes ? { lateMinutes: null } : {}),
         });
       }
     });
@@ -212,6 +214,11 @@ export function AttendancePage() {
                   >
                     {t(`attendance.status.${status}`)}
                   </span>
+                  {attendance?.status === 'retard' && attendance.lateMinutes ? (
+                    <span className="text-xs font-bold text-ink-soft">
+                      {t('attendance.lateShort', { minutes: attendance.lateMinutes })}
+                    </span>
+                  ) : null}
                   {attendance && (attendance.overtimeHours ?? 0) > 0 && (
                     <span className="text-xs font-bold text-ink-soft">
                       {t('attendance.overtimeShort', {

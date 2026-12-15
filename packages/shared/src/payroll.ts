@@ -35,8 +35,6 @@ export const payrollRulesSchema = z
     holidayRate: z.number().min(0).max(500),
     /** Heures faites un jour férié, de nuit. */
     holidayNightRate: z.number().min(0).max(500),
-    /** Heures retirées d'une journée marquée « retard » (0 = journée complète payée). */
-    lateDeductionHours: z.number().min(0).max(12),
     /** SMIG horaire (FCFA) : un taux horaire plus bas déclenche une alerte. */
     smigHourly: z.number().min(0).max(100_000),
   })
@@ -65,7 +63,6 @@ export const DEFAULT_PAYROLL_RULES: PayrollRules = {
   sundayNightRate: 100,
   holidayRate: 100,
   holidayNightRate: 100,
-  lateDeductionHours: 0,
   smigHourly: 371,
 };
 
@@ -142,6 +139,8 @@ export interface PayrollDayInput {
   overtimeHours: number;
   /** Part des heures supplémentaires faite de nuit. */
   nightHours: number;
+  /** Minutes de retard notées au pointage (information pour le comptable, sans effet sur le montant). */
+  lateMinutes?: number | null;
 }
 
 export interface PayrollWorkerInput {
@@ -184,6 +183,10 @@ export const payrollLineSchema = z.object({
   /** Heures supplémentaires déclarées au pointage. */
   overtimeHours: z.number(),
   nightHours: z.number(),
+  /** Jours marqués « retard » (payés en entier : le comptable décide d'une éventuelle retenue). */
+  lateDays: z.number().int().default(0),
+  /** Total des minutes de retard notées au pointage. */
+  lateMinutes: z.number().int().default(0),
   dailyRate: z.number().int(),
   hourlyRate: z.number(),
   hours: payrollHoursSchema,
@@ -199,14 +202,18 @@ export type PayrollLine = z.infer<typeof payrollLineSchema>;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-function baseHours(status: AttendanceStatus, hoursPerDay: number, rules: PayrollRules): number {
+/**
+ * Heures de base d'une journée. Un retard est payé comme une journée complète : l'application
+ * note seulement sa durée, et c'est le comptable ou les RH qui décident d'une retenue
+ * (décision de Metsan, 15 décembre 2026, hypothèse n° 9).
+ */
+function baseHours(status: AttendanceStatus, hoursPerDay: number): number {
   switch (status) {
     case 'present':
+    case 'retard':
       return hoursPerDay;
     case 'demi_journee':
       return hoursPerDay / 2;
-    case 'retard':
-      return Math.max(0, hoursPerDay - rules.lateDeductionHours);
     case 'absent':
       return 0;
   }
@@ -236,6 +243,8 @@ export function computeWorkerPay(input: PayrollWorkerInput, ctx: PayrollContext)
   let daysWorked = 0;
   let overtimeHours = 0;
   let nightHours = 0;
+  let lateDays = 0;
+  let lateMinutes = 0;
   const weeks = new Map<string, { hours: number; night: number }>();
 
   for (const day of [...input.days].sort((a, b) => a.date.localeCompare(b.date))) {
@@ -245,7 +254,11 @@ export function computeWorkerPay(input: PayrollWorkerInput, ctx: PayrollContext)
     const night = Math.min(Math.max(0, day.nightHours), ot);
     overtimeHours += ot;
     nightHours += night;
-    const dayHours = baseHours(day.status, hoursPerDay, rules) + ot;
+    if (day.status === 'retard') {
+      lateDays += 1;
+      lateMinutes += Math.max(0, day.lateMinutes ?? 0);
+    }
+    const dayHours = baseHours(day.status, hoursPerDay) + ot;
     hours.total += dayHours;
 
     if (holidays.has(day.date)) {
@@ -298,6 +311,8 @@ export function computeWorkerPay(input: PayrollWorkerInput, ctx: PayrollContext)
     daysWorked,
     overtimeHours: round2(overtimeHours),
     nightHours: round2(nightHours),
+    lateDays,
+    lateMinutes,
     dailyRate: input.dailyRate,
     hourlyRate: round2(hourlyRate),
     hours: {

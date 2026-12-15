@@ -119,6 +119,7 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
         status: a.status,
         overtimeHours: a.overtimeHours.toNumber(),
         nightHours: a.nightHours.toNumber(),
+        lateMinutes: a.lateMinutes,
         validated: a.validatedAt !== null,
         needsReview: a.needsReview,
       })),

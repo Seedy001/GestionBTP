@@ -124,12 +124,17 @@ export const attendanceCreateSchema = z.strictObject({
   overtimeHours: z.number().min(0).max(24).optional(),
   /** Part des heures supplémentaires faite de nuit (pas plus que les heures supplémentaires). */
   nightHours: z.number().min(0).max(24).optional(),
+  /**
+   * Minutes de retard, notées par le chef de chantier quand le statut est « retard ».
+   * L'application ne retire rien de la paie : le comptable ou les RH décident (hypothèse n° 9).
+   */
+  lateMinutes: z.number().int().min(1).max(720).nullable().optional(),
   lotId: id.nullable().optional(),
 });
-/** Un pointage se corrige (statut, heures sup, heures de nuit, lot) mais ne change ni d'ouvrier, ni de chantier, ni de jour. */
+/** Un pointage se corrige (statut, heures sup, heures de nuit, retard, lot) mais ne change ni d'ouvrier, ni de chantier, ni de jour. */
 export const attendancePatchSchema = atLeastOneField(
   attendanceCreateSchema
-    .pick({ status: true, overtimeHours: true, nightHours: true, lotId: true })
+    .pick({ status: true, overtimeHours: true, nightHours: true, lateMinutes: true, lotId: true })
     .partial(),
 );
 

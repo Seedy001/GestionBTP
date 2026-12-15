@@ -410,6 +410,8 @@ model Attendance {
   overtimeHours Decimal          @default(0) @map("overtime_hours") @db.Decimal(4, 2)
   /// Part des heures supplémentaires faite de nuit.
   nightHours    Decimal          @default(0) @map("night_hours") @db.Decimal(4, 2)
+  /// Minutes de retard notées par le chef de chantier (sans effet sur la paie).
+  lateMinutes   Int?             @map("late_minutes") @db.SmallInt
   lotId         String?          @map("lot_id") @db.Uuid
   /// Vrai si deux saisies contradictoires ont été fusionnées : à vérifier par un responsable.
   needsReview   Boolean          @default(false) @map("needs_review")

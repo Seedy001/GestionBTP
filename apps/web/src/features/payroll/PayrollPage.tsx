@@ -46,6 +46,14 @@ function hoursText(
   if (special > 0) parts.push(t('payroll.sunday', { count: special }));
   const holiday = line.hours.holiday + line.hours.holidayNight;
   if (holiday > 0) parts.push(t('payroll.holiday', { count: holiday }));
+  // Retards payés en entier : affichés pour que le comptable décide d'une éventuelle retenue.
+  if (line.lateDays > 0) {
+    parts.push(
+      line.lateMinutes > 0
+        ? t('payroll.lateMinutes', { count: line.lateDays, minutes: line.lateMinutes })
+        : t('payroll.late', { count: line.lateDays }),
+    );
+  }
   return parts.join(' · ');
 }
 

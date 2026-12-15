@@ -114,7 +114,7 @@ export const SERVER_ENTITIES: Record<SyncEntity, ServerEntityConfig> = {
      * - la ligne arrivée en premier garde son identifiant ;
      * - le statut est celui de la dernière saisie arrivée ;
      * - les heures supplémentaires (et leur part de nuit) prennent le maximum (on ne perd jamais
-     *   d'heures déclarées) ;
+     *   d'heures déclarées) ; la durée d'un retard aussi ;
      * - si les deux saisies différaient, la ligne est marquée « à vérifier ».
      */
     merge: (existing, incoming) => {
@@ -123,11 +123,14 @@ export const SERVER_ENTITIES: Record<SyncEntity, ServerEntityConfig> = {
       const incomingOvertime = Number(incoming.overtimeHours ?? 0);
       const existingNight = Number(existing.nightHours ?? 0);
       const incomingNight = Number(incoming.nightHours ?? 0);
+      const existingLate = (existing.lateMinutes as number | null | undefined) ?? null;
+      const incomingLate = (incoming.lateMinutes as number | null | undefined) ?? null;
       const differs =
         !revived &&
         (existing.status !== incoming.status ||
           existingOvertime !== incomingOvertime ||
-          existingNight !== incomingNight);
+          existingNight !== incomingNight ||
+          existingLate !== incomingLate);
       const overtimeHours = revived
         ? incomingOvertime
         : Math.max(existingOvertime, incomingOvertime);
@@ -140,6 +143,13 @@ export const SERVER_ENTITIES: Record<SyncEntity, ServerEntityConfig> = {
             overtimeHours,
             revived ? incomingNight : Math.max(existingNight, incomingNight),
           ),
+          // La durée du retard n'a de sens qu'avec le statut « retard » ; on garde la plus longue.
+          lateMinutes:
+            incoming.status !== 'retard'
+              ? null
+              : revived || existingLate === null
+                ? incomingLate
+                : Math.max(existingLate, incomingLate ?? 0),
           lotId: incoming.lotId ?? existing.lotId,
           deletedAt: null,
           needsReview: revived ? false : existing.needsReview === true || differs,
