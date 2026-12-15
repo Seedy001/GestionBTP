@@ -137,7 +137,9 @@ l'inspection du travail.
     tâche » sur l'état de paie). Un ouvrier « mensuel » est calculé avec son taux journalier,
     comme un journalier.
 37. **Montant brut seulement.** Ni avance, ni retenue, ni cotisation : `net = brut`. Les
-    avances sur salaire arriveront avec les dépenses (étape 5 du ROADMAP).
+    avances sur salaire arriveront avec les dépenses (étape 5 du ROADMAP). Bulletins de paie,
+    cotisations, déclarations et paiement par Wave ne sont pas prévus : l'étape 8 du ROADMAP a
+    été retirée (décision de Metsan, 15 décembre 2026), le comptable ou les RH s'en chargent.
 38. **Qui clôture.** Patron, conducteur de travaux et comptable (les profils qui voient les
     montants) voient et clôturent la paie. La clôture refuse une période qui contient un
     pointage non validé (`409 not_validated`) ou qui chevauche une paie clôturée

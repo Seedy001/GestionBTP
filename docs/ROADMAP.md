@@ -18,7 +18,7 @@ données personnelles avant la première mise en production.
 | 5     | Photos, réserves et planning                                | #3     | Phase 2        |
 | 6     | Stock et livraisons                                         | #4     | Phase 3        |
 | 7     | Bordereau, situations, avenants, factures conformes         | #5     | Phases 4 et 5  |
-| 8     | Paie déclarable et paiement par Wave                        | #9     | nouveau        |
+| 8     | ~~Paie déclarable et paiement par Wave~~ (retirée)          | #9     | nouveau        |
 | 9     | Plus tard                                                   | #10    | nouveau        |
 
 La décision sur l'hébergement et la démarche auprès de la CDP (étape 3) ne demandent pas de
@@ -90,10 +90,12 @@ paie. Un essai réel à ce stade guide les étapes suivantes.
 **Pourquoi ici :** c'est le cœur d'un logiciel BTP pro, mais il s'appuie sur la paie, le
 planning et le stock pour suivre la rentabilité.
 
-## Étape 8 · Paie déclarable et Wave (#9)
+## Étape 8 · Retirée (#9 fermé)
 
-- Bulletins de paie, cotisations IPRES / CSS / IPM paramétrables, export de déclaration, puis
-  paiement par lot avec Wave sur une paie clôturée, validé par le patron.
+Décision de Metsan, 15 décembre 2026 : ChantierFacile se concentre sur le chantier. Les
+bulletins de paie, les cotisations IPRES / CSS / IPM, les déclarations et le paiement des
+ouvriers par Wave restent au comptable ou aux RH, hors de l'application. L'application leur
+fournit le pointage et l'état de paie brut (PDF et Excel). L'étape 9 vient après l'étape 7.
 
 ## Étape 9 · Plus tard (#10)
 
