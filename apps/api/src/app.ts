@@ -6,8 +6,11 @@ import { ZodError } from 'zod';
 import type { PrismaClient } from './db';
 import type { Env } from './env';
 import { AppError } from './lib/errors';
+import { ConsoleOtpSender, DisabledOtpSender, type OtpSender } from './lib/otp';
 import { attendanceRoutes } from './modules/attendance/routes';
 import { authRoutes } from './modules/auth/routes';
+import { companyRoutes } from './modules/company/routes';
+import { payrollRoutes } from './modules/payroll/routes';
 import { syncRoutes } from './modules/sync/routes';
 import { userRoutes } from './modules/users/routes';
 import { authPlugin } from './plugins/auth';
@@ -17,6 +20,8 @@ export interface AppOptions {
   prisma: PrismaClient;
   /** Nombre de tentatives de connexion par minute et par adresse IP. */
   loginRateLimit?: number;
+  /** Envoi des codes « mot de passe oublié » (les tests passent un envoi en mémoire). */
+  otpSender?: OtpSender;
 }
 
 declare module 'fastify' {
@@ -24,6 +29,7 @@ declare module 'fastify' {
     prisma: PrismaClient;
     env: Env;
     loginRateLimit: number;
+    otpSender: OtpSender;
   }
 }
 
@@ -49,6 +55,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   app.decorate('prisma', prisma);
   app.decorate('env', env);
   app.decorate('loginRateLimit', options.loginRateLimit ?? 10);
+  app.decorate(
+    'otpSender',
+    options.otpSender ??
+      (env.OTP_PROVIDER === 'console' ? new ConsoleOtpSender(app.log) : new DisabledOtpSender()),
+  );
 
   await app.register(helmet);
   await app.register(cors, {
@@ -94,6 +105,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(userRoutes, { prefix: '/users' });
   await app.register(syncRoutes, { prefix: '/sync' });
   await app.register(attendanceRoutes, { prefix: '/attendance' });
+  await app.register(companyRoutes, { prefix: '/company' });
+  await app.register(payrollRoutes, { prefix: '/payroll' });
 
   return app;
 }

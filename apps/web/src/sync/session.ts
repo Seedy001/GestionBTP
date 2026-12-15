@@ -150,6 +150,34 @@ export class SessionStore {
     }).catch(() => undefined);
   }
 
+  /** Met à jour l'entreprise de la session (après un changement de ses paramètres). */
+  updateCompany(company: SessionCompany): void {
+    if (this.stored.status !== 'authenticated') return;
+    this.save({ ...this.stored, company });
+  }
+
+  /** Mot de passe oublié : demande un code à usage unique par SMS ou WhatsApp. */
+  async requestPasswordCode(phone: string, channel: 'sms' | 'whatsapp'): Promise<void> {
+    const response = await this.raw('/auth/password/forgot', {
+      method: 'POST',
+      body: JSON.stringify({ phone, channel }),
+    });
+    if (!response.ok) {
+      throw new ApiRequestError(response.status, await SessionStore.errorCode(response));
+    }
+  }
+
+  /** Mot de passe oublié : choisit un nouveau mot de passe avec le code reçu. */
+  async resetPassword(phone: string, code: string, password: string): Promise<void> {
+    const response = await this.raw('/auth/password/reset', {
+      method: 'POST',
+      body: JSON.stringify({ phone, code, password }),
+    });
+    if (!response.ok) {
+      throw new ApiRequestError(response.status, await SessionStore.errorCode(response));
+    }
+  }
+
   /** Déconnexion volontaire. Les données locales et la file d'attente sont conservées. */
   async logout(): Promise<void> {
     const { refreshToken } = this.stored;

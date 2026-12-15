@@ -2,9 +2,13 @@ import {
   type AuthResponse,
   type SessionCompany,
   type SessionUser,
+  OTP_MAX_ATTEMPTS,
+  OTP_TTL_MINUTES,
   loginRequestSchema,
   normalizePhone,
   logoutRequestSchema,
+  passwordForgotRequestSchema,
+  passwordResetRequestSchema,
   refreshRequestSchema,
   registerRequestSchema,
   uuidv7,
@@ -12,8 +16,8 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Db } from '../../db';
 import { audit } from '../../lib/audit';
-import { randomToken, sha256 } from '../../lib/crypto';
-import { conflict, forbidden, unauthorized } from '../../lib/errors';
+import { hmac, numericCode, randomToken, sameHash, sha256 } from '../../lib/crypto';
+import { AppError, badRequest, conflict, forbidden, unauthorized } from '../../lib/errors';
 import { hashPassword, verifyDummyPassword, verifyPassword } from '../../lib/passwords';
 import { signAccessToken } from '../../lib/tokens';
 import { readPayrollRules } from '../../lib/payroll-rules';
@@ -259,5 +263,147 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       include: { company: true },
     });
     return { user: toSessionUser(user), company: toSessionCompany(user.company) };
+  });
+
+  // -------------------------------------------------------------------------
+  // Mot de passe oublié : code à usage unique par SMS ou WhatsApp
+  // -------------------------------------------------------------------------
+
+  /** Par numéro ET adresse IP, comme la connexion. */
+  const otpLimit = (max: number) => ({
+    config: {
+      rateLimit: {
+        max: Math.min(app.loginRateLimit, max),
+        timeWindow: '1 minute',
+        hook: 'preHandler' as const,
+        keyGenerator: (request: FastifyRequest) =>
+          `otp:${request.url}:${normalizePhone(bodyField(request, 'phone') ?? '')}:${request.ip}`,
+      },
+    },
+  });
+
+  /** Pas plus d'un code par minute et de 5 codes par heure pour un même compte. */
+  const RESEND_DELAY_MS = 60_000;
+  const MAX_CODES_PER_HOUR = 5;
+  const codeHash = (resetId: string, code: string) => hmac(`${resetId}:${code}`, env.JWT_SECRET);
+
+  /**
+   * Demande d'un code. La réponse est TOUJOURS la même, que le numéro ait un compte ou non
+   * (on ne révèle pas quels numéros sont inscrits). Rien n'est envoyé si aucun fournisseur
+   * n'est configuré : le patron remet alors le mot de passe depuis l'écran Comptes.
+   */
+  app.post('/password/forgot', otpLimit(5), async (request, reply) => {
+    const body = passwordForgotRequestSchema.parse(request.body);
+    if (!app.otpSender.available) throw new AppError(503, 'otp_unavailable');
+
+    const user = await prisma.user.findUnique({ where: { phone: body.phone } });
+    if (user && user.active && !user.deletedAt) {
+      const now = Date.now();
+      const recent = await prisma.passwordReset.findMany({
+        where: { userId: user.id, createdAt: { gte: new Date(now - 3_600_000) } },
+        orderBy: { createdAt: 'desc' },
+      });
+      const tooSoon = recent[0] && now - recent[0].createdAt.getTime() < RESEND_DELAY_MS;
+      if (!tooSoon && recent.length < MAX_CODES_PER_HOUR) {
+        const code = numericCode();
+        const id = uuidv7();
+        await prisma.$transaction(async (tx) => {
+          // Un seul code valable à la fois : les précédents sont annulés.
+          await tx.passwordReset.updateMany({
+            where: { userId: user.id, usedAt: null },
+            data: { usedAt: new Date() },
+          });
+          await tx.passwordReset.create({
+            data: {
+              id,
+              companyId: user.companyId,
+              userId: user.id,
+              codeHash: codeHash(id, code),
+              channel: body.channel,
+              expiresAt: new Date(now + OTP_TTL_MINUTES * 60_000),
+            },
+          });
+          // Jamais le code dans le journal : seulement le canal.
+          await audit(tx, {
+            companyId: user.companyId,
+            userId: user.id,
+            action: 'password.reset_requested',
+            entity: 'user',
+            entityId: user.id,
+            after: { channel: body.channel },
+          });
+        });
+        try {
+          await app.otpSender.send(user.phone, body.channel, code);
+        } catch (error) {
+          request.log.error({ err: error }, 'Échec d’envoi du code');
+          throw new AppError(503, 'otp_unavailable');
+        }
+      }
+    }
+    return reply.status(202).send({ sent: true, expiresInMinutes: OTP_TTL_MINUTES });
+  });
+
+  /** Nouveau mot de passe avec le code reçu. Toutes les sessions du compte sont fermées. */
+  app.post('/password/reset', otpLimit(10), async (request) => {
+    const body = passwordResetRequestSchema.parse(request.body);
+    const user = await prisma.user.findUnique({ where: { phone: body.phone } });
+    const reset =
+      user && user.active && !user.deletedAt
+        ? await prisma.passwordReset.findFirst({
+            where: { userId: user.id, usedAt: null, expiresAt: { gt: new Date() } },
+            orderBy: { createdAt: 'desc' },
+          })
+        : null;
+    if (!user || !reset) throw badRequest('invalid_code');
+
+    if (!sameHash(reset.codeHash, codeHash(reset.id, body.code))) {
+      const attempts = reset.attempts + 1;
+      await prisma.$transaction(async (tx) => {
+        await tx.passwordReset.update({
+          where: { id: reset.id },
+          // Trop d'essais : le code ne vaut plus rien, il faut en redemander un.
+          data: { attempts, ...(attempts >= OTP_MAX_ATTEMPTS ? { usedAt: new Date() } : {}) },
+        });
+        if (attempts >= OTP_MAX_ATTEMPTS) {
+          await audit(tx, {
+            companyId: user.companyId,
+            userId: user.id,
+            action: 'password.reset_blocked',
+            entity: 'user',
+            entityId: user.id,
+            after: { attempts },
+          });
+        }
+      });
+      throw badRequest(attempts >= OTP_MAX_ATTEMPTS ? 'too_many_attempts' : 'invalid_code');
+    }
+
+    const passwordHash = await hashPassword(body.password);
+    await prisma.$transaction(async (tx) => {
+      // Usage unique : la ligne n'est marquée utilisée que si elle ne l'était pas encore.
+      const claimed = await tx.passwordReset.updateMany({
+        where: { id: reset.id, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      if (claimed.count === 0) throw badRequest('invalid_code');
+      await tx.user.update({
+        where: { id: user.id },
+        data: { passwordHash, updatedAt: new Date() },
+      });
+      await tx.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await audit(tx, {
+        companyId: user.companyId,
+        userId: user.id,
+        action: 'password.reset',
+        entity: 'user',
+        entityId: user.id,
+        after: { channel: reset.channel },
+      });
+    });
+    return { reset: true };
   });
 }

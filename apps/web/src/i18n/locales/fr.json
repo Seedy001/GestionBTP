@@ -49,7 +49,8 @@
       "pending_other_account_one": "Ce téléphone garde {{count}} saisie non envoyée d'un autre compte. Reconnectez-vous avec ce compte pour l'envoyer.",
       "pending_other_account_other": "Ce téléphone garde {{count}} saisies non envoyées d'un autre compte. Reconnectez-vous avec ce compte pour les envoyer.",
       "unknown": "Connexion impossible pour le moment. Réessayez."
-    }
+    },
+    "forgot": "Mot de passe oublié ?"
   },
   "sync": {
     "synced": "Tout est synchronisé",
@@ -126,14 +127,28 @@
       "demi_journee": "Demi-journée",
       "retard": "Retard"
     },
-    "tapHint": "Un appui : présent. Un second appui : absent.",
+    "tapHint": "Un appui : présent. Un second appui : absent. « Détail » pour la demi-journée, le retard et les heures sup.",
     "needsReview": "À vérifier",
     "needsReviewHelp": "Deux saisies différentes ont été fusionnées pour cet ouvrier.",
     "locked": "Validé",
     "emptyTitle": "Aucun ouvrier sur ce chantier",
     "emptyBody": "Le conducteur de travaux doit d'abord affecter des ouvriers à ce chantier.",
-    "phaseNote": "Version de base. Demi-journée et heures supplémentaires arrivent à l'étape suivante.",
-    "rowLabel": "{{name}}, {{trade}} : {{status}}"
+    "rowLabel": "{{name}}, {{trade}} : {{status}}",
+    "titlePast": "Rattrapage du pointage",
+    "day": "Jour",
+    "detail": "Détail",
+    "detailFor": "Détail du pointage de {{name}}",
+    "statusLabel": "Présence",
+    "overtimeHours": "Heures supplémentaires",
+    "overtimeHint": "Heures faites en plus de la journée normale.",
+    "nightHours": "Dont heures de nuit",
+    "nightHint": "Part des heures supplémentaires faite la nuit.",
+    "overtimeShort": "+{{hours}} h sup ({{night}} h nuit)",
+    "errors": {
+      "overtime_invalid": "Heures supplémentaires : un nombre entre 0 et 24.",
+      "night_invalid": "Heures de nuit : un nombre entre 0 et 24.",
+      "night_over_overtime": "Les heures de nuit ne peuvent pas dépasser les heures supplémentaires."
+    }
   },
   "projects": {
     "title": "Chantiers",
@@ -200,10 +215,12 @@
   },
   "finances": {
     "title": "Finances",
-    "emptyTitle": "Les finances arrivent bientôt",
+    "emptyTitle": "Situations et dépenses arrivent bientôt",
     "emptyBody": "Situations de travaux, dépenses et créances seront disponibles aux étapes 4 et 5.",
     "restrictedTitle": "Réservé au bureau",
-    "restrictedBody": "Les montants ne sont pas visibles avec votre profil."
+    "restrictedBody": "Les montants ne sont pas visibles avec votre profil.",
+    "payroll": "Paie des ouvriers",
+    "payrollHelp": "Calcul de la période, clôture et paies passées."
   },
   "more": {
     "title": "Plus",
@@ -223,7 +240,9 @@
     "management": "Gestion",
     "links": {
       "workers": "Ouvriers",
-      "accounts": "Comptes"
+      "accounts": "Comptes",
+      "company": "Entreprise et paie",
+      "holidays": "Jours fériés"
     }
   },
   "storage": {
@@ -351,6 +370,176 @@
       "field_phone": "Numéro de téléphone invalide.",
       "field_password": "Le mot de passe doit faire au moins 8 caractères.",
       "unknown": "Une erreur est survenue. Réessayez."
+    }
+  },
+  "forgot": {
+    "title": "Mot de passe oublié",
+    "intro": "Indiquez votre numéro. Si un compte existe, vous recevrez un code à 6 chiffres.",
+    "channel": "Recevoir le code par",
+    "channels": {
+      "whatsapp": "WhatsApp",
+      "sms": "SMS"
+    },
+    "send": "Recevoir le code",
+    "sent": "Si ce numéro a un compte, un code vient de partir. Il est valable {{minutes}} minutes.",
+    "code": "Code reçu (6 chiffres)",
+    "newPassword": "Nouveau mot de passe",
+    "passwordHint": "8 caractères au moins.",
+    "save": "Changer le mot de passe",
+    "resend": "Demander un nouveau code",
+    "backToLogin": "Retour à la connexion",
+    "done": "Mot de passe changé. Connectez-vous avec le nouveau mot de passe.",
+    "errors": {
+      "invalid_code": "Code incorrect ou expiré.",
+      "too_many_attempts": "Trop d'essais avec ce code. Demandez un nouveau code.",
+      "otp_unavailable": "L'envoi de codes n'est pas encore en service. Demandez au patron de changer votre mot de passe.",
+      "rate_limited": "Trop de demandes. Attendez quelques minutes puis réessayez.",
+      "validation": "Vérifiez le numéro, le code et le mot de passe.",
+      "code_format": "Le code fait 6 chiffres.",
+      "password_short": "Le mot de passe doit faire 8 caractères au moins.",
+      "network": "Pas de réseau. Cette démarche a besoin d'Internet.",
+      "unknown": "Impossible pour le moment. Réessayez."
+    }
+  },
+  "payroll": {
+    "title": "Paie des ouvriers",
+    "project": "Chantier",
+    "from": "Du",
+    "to": "Au",
+    "previous": "Période d'avant",
+    "next": "Période d'après",
+    "preview": "Calcul de la période",
+    "noLines": "Aucune journée validée sur cette période.",
+    "unvalidated_one": "{{count}} pointage n'est pas encore validé : il n'est pas compté, et la paie ne peut pas être clôturée.",
+    "unvalidated_other": "{{count}} pointages ne sont pas encore validés : ils ne sont pas comptés, et la paie ne peut pas être clôturée.",
+    "days_one": "{{count}} jour",
+    "days_other": "{{count}} jours",
+    "overtime_one": "{{count}} h sup",
+    "overtime_other": "{{count}} h sup",
+    "night_one": "dont {{count}} h de nuit",
+    "night_other": "dont {{count}} h de nuit",
+    "sunday_one": "{{count}} h le dimanche",
+    "sunday_other": "{{count}} h le dimanche",
+    "holiday_one": "{{count}} h un jour férié",
+    "holiday_other": "{{count}} h un jour férié",
+    "premiums": "majorations {{amount}}",
+    "belowSmig": "Sous le SMIG",
+    "excluded": "À la tâche",
+    "tacheronNote": "Tâcheron : payé à la tâche, pas au pointage.",
+    "total": "Total à payer",
+    "holidaysInPeriod": "Jours fériés de la période :",
+    "close": "Clôturer la paie",
+    "closeHelp": "Une paie clôturée ne change plus : les pointages de ces jours sont verrouillés.",
+    "closeConfirmTitle": "Clôturer cette paie ?",
+    "closeConfirmBody": "Du {{from}} au {{to}}, total {{total}}. Les pointages de ces jours ne pourront plus être modifiés.",
+    "closed": "Paie clôturée.",
+    "closedTitle": "Paies clôturées",
+    "noClosed": "Aucune paie clôturée sur ce chantier.",
+    "periodLabel": "Du {{from}} au {{to}}",
+    "workers_one": "{{count}} ouvrier",
+    "workers_other": "{{count}} ouvriers",
+    "status": {
+      "ouverte": "Ouverte",
+      "cloturee": "Clôturée",
+      "payee": "Payée"
+    },
+    "reopen": "Rouvrir la paie",
+    "reopenConfirmTitle": "Rouvrir cette paie ?",
+    "reopenConfirmBody": "Les pointages de ces jours redeviennent modifiables. La paie devra être clôturée à nouveau. L'opération est notée dans l'historique.",
+    "reopened": "Paie rouverte.",
+    "settingsLink": "Régler les heures supplémentaires et la durée de paie",
+    "noProjectTitle": "Aucun chantier",
+    "noProjectBody": "Créez d'abord un chantier et affectez-y des ouvriers.",
+    "errors": {
+      "period_overlap": "Une paie clôturée couvre déjà une partie de ces dates.",
+      "not_validated": "Des pointages de la période ne sont pas validés.",
+      "nothing_to_close": "Aucune journée validée à payer sur cette période.",
+      "already_paid": "Cette paie est marquée payée : elle ne peut plus être rouverte.",
+      "validation": "Vérifiez les dates (31 jours au plus).",
+      "forbidden": "Votre profil ne permet pas cette action.",
+      "offline": "Pas de réseau. Réessayez une fois connecté.",
+      "unknown": "Impossible pour le moment. Réessayez."
+    }
+  },
+  "company": {
+    "title": "Entreprise et paie",
+    "header": "En-tête des documents",
+    "headerHelp": "Ces informations apparaissent en haut des fiches de pointage et états de paie.",
+    "name": "Nom de l'entreprise",
+    "ninea": "NINEA",
+    "address": "Adresse",
+    "phone": "Téléphone",
+    "logo": "Logo",
+    "logoAlt": "Logo de l'entreprise",
+    "logoAdd": "Ajouter le logo",
+    "logoChange": "Changer le logo",
+    "logoRemove": "Retirer le logo",
+    "work": "Journée et période de paie",
+    "hoursPerDay": "Heures par journée",
+    "hoursPerDayHint": "Sert à passer du taux journalier au taux horaire.",
+    "payPeriodDays": "Période de paie",
+    "periods": {
+      "7": "Chaque semaine (7 jours)",
+      "14": "Toutes les deux semaines (14 jours)",
+      "15": "À la quinzaine (15 jours)",
+      "30": "Au mois (30 jours)",
+      "custom_one": "{{count}} jour",
+      "custom_other": "{{count}} jours"
+    },
+    "grid": "Heures supplémentaires et majorations",
+    "gridWarning": "Taux proposés d'après le Code du travail et la convention collective, à faire confirmer par votre comptable ou l'inspection du travail.",
+    "weeklyThreshold": "Durée normale de la semaine (heures)",
+    "weeklyThresholdHint": "Au-delà, les heures comptent comme heures supplémentaires.",
+    "bands": "Heures supplémentaires de jour",
+    "bandUpTo": "Jusqu'à la (heure)",
+    "bandBeyond": "Au-delà",
+    "rate": "Majoration (%)",
+    "bandAdd": "Ajouter une tranche",
+    "bandRemove": "Retirer la tranche",
+    "rates": {
+      "nightRate": "Heures sup de nuit (%)",
+      "sundayRate": "Dimanche, de jour (%)",
+      "sundayNightRate": "Dimanche, de nuit (%)",
+      "holidayRate": "Jour férié, de jour (%)",
+      "holidayNightRate": "Jour férié, de nuit (%)"
+    },
+    "lateDeduction": "Heures retirées pour un retard",
+    "lateDeductionHint": "0 : la journée est payée en entier. À décider avec votre comptable.",
+    "smig": "SMIG horaire (FCFA)",
+    "smigHint": "Un ouvrier payé moins que ce taux est signalé.",
+    "resetGrid": "Revenir aux taux proposés",
+    "saved": "Réglages enregistrés.",
+    "errors": {
+      "load": "Impossible de lire les réglages. Réessayez.",
+      "validation": "Vérifiez les nombres : les tranches doivent monter, la dernière est sans limite.",
+      "logo": "Cette image ne peut pas servir de logo. Essayez une image PNG ou JPEG plus simple.",
+      "forbidden": "Seul le patron peut changer ces réglages.",
+      "offline": "Pas de réseau. Réessayez une fois connecté.",
+      "unknown": "Enregistrement impossible pour le moment. Réessayez."
+    }
+  },
+  "holidays": {
+    "title": "Jours fériés",
+    "previousYear": "Année précédente",
+    "nextYear": "Année suivante",
+    "empty": "Aucun jour férié enregistré pour cette année.",
+    "fill": "Ajouter les fériés connus de {{year}}",
+    "fillHelp": "Dates fixes, Pâques, Ascension et Pentecôte. Les fêtes musulmanes (Tabaski, Korité, Tamkharit, Maouloud) dépendent de la lune : ajoutez-les à la main.",
+    "filled_one": "{{count}} jour férié ajouté.",
+    "filled_other": "{{count}} jours fériés ajoutés.",
+    "addTitle": "Ajouter un jour férié",
+    "date": "Date",
+    "name": "Nom",
+    "nameHint": "Exemple : Tabaski",
+    "add": "Ajouter",
+    "added": "Jour férié ajouté.",
+    "remove": "Retirer {{name}}",
+    "errors": {
+      "holiday_exists": "Un jour férié existe déjà à cette date.",
+      "validation": "Indiquez la date et le nom.",
+      "forbidden": "Votre profil ne permet pas cette action.",
+      "offline": "Pas de réseau. Réessayez une fois connecté.",
+      "unknown": "Impossible pour le moment. Réessayez."
     }
   }
 }

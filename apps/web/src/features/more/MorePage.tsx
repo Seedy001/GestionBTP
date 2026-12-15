@@ -2,6 +2,7 @@ import {
   type Role,
   ENTITY_DEFINITIONS,
   canManageUsers,
+  canValidateAttendance,
   formatDate,
   formatTime,
 } from '@chantier/shared';
@@ -10,6 +11,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import {
   type LucideIcon,
   AlertTriangle,
+  Building2,
+  CalendarDays,
   ChevronRight,
   Download,
   HardDrive,
@@ -255,6 +258,13 @@ const MANAGEMENT_LINKS: ManagementLink[] = [
     visible: (role) => ENTITY_DEFINITIONS.worker.writeRoles.includes(role),
   },
   { to: '/comptes', key: 'more.links.accounts', icon: UserCog, visible: canManageUsers },
+  { to: '/entreprise', key: 'more.links.company', icon: Building2, visible: canManageUsers },
+  {
+    to: '/jours-feries',
+    key: 'more.links.holidays',
+    icon: CalendarDays,
+    visible: canValidateAttendance,
+  },
 ];
 
 function ManagementPanel({ role }: { role: Role }) {

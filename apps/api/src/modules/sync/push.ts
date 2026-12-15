@@ -9,6 +9,7 @@ import {
 } from '@chantier/shared';
 import type { Prisma, PrismaClient } from '../../db';
 import { audit } from '../../lib/audit';
+import { isPayClosed } from '../payroll/service';
 import { type DbRow, type Repository, repository, SERVER_ENTITIES } from './registry';
 import { type SyncScope, canWriteProject } from './scope';
 import { serializeRow, toDbData } from './serialize';
@@ -142,6 +143,22 @@ function rowInScope(ctx: SyncContext, row: DbRow): boolean {
   return !('projectId' in row) || canWriteProject(ctx.scope, row.projectId);
 }
 
+/**
+ * Pointage couvert par une paie clôturée : figé pour tout le monde, patron compris
+ * (le patron rouvre la paie pour corriger, avec trace dans le journal d'audit).
+ */
+async function inClosedPay(
+  tx: Tx,
+  ctx: SyncContext,
+  entity: string,
+  row: Record<string, unknown>,
+): Promise<boolean> {
+  if (entity !== 'attendance') return false;
+  const date = typeof row.date === 'string' ? new Date(`${row.date}T00:00:00.000Z`) : row.date;
+  if (typeof row.projectId !== 'string' || !(date instanceof Date)) return false;
+  return isPayClosed(tx, ctx.companyId, row.projectId, date);
+}
+
 /** Applique une mutation. Un refus métier est un RÉSULTAT (pas une exception). */
 async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<MutationResult> {
   const definition = ENTITY_DEFINITIONS[m.entity];
@@ -172,6 +189,9 @@ async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<Mut
 
     const brokenRef = await findBrokenReference(tx, ctx, config.references, payload);
     if (brokenRef) return rejected(m, 'invalid_reference', brokenRef);
+    if (await inClosedPay(tx, ctx, m.entity, payload)) {
+      return rejected(m, 'locked', 'paie clôturée');
+    }
 
     const data = toDbData(m.entity, payload);
 
@@ -227,6 +247,7 @@ async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<Mut
     const row = await resolveRow(tx, repo, ctx, m);
     if (!row || row.deletedAt) return rejected(m, 'not_found');
     if (!rowInScope(ctx, row)) return rejected(m, 'forbidden', 'chantier non affecté');
+    if (await inClosedPay(tx, ctx, m.entity, row)) return rejected(m, 'locked', 'paie clôturée');
 
     const locked = config.isLocked?.(row) ?? false;
     if (locked && !canOverrideLock(ctx.role)) return rejected(m, 'locked');
@@ -254,6 +275,7 @@ async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<Mut
   const row = await resolveRow(tx, repo, ctx, m);
   if (!row || row.deletedAt) return { mutationId: m.mutationId, status: 'applied' };
   if (!rowInScope(ctx, row)) return rejected(m, 'forbidden', 'chantier non affecté');
+  if (await inClosedPay(tx, ctx, m.entity, row)) return rejected(m, 'locked', 'paie clôturée');
 
   const locked = config.isLocked?.(row) ?? false;
   if (locked && !canOverrideLock(ctx.role)) return rejected(m, 'locked');
