@@ -5,9 +5,11 @@ import {
   ENTITY_DEFINITIONS,
   PAY_TYPES,
   canSeeAmounts,
+  formatDate,
   formatFcfa,
   isBelowSmig,
   smigDailyMinimum,
+  todayInDakar,
 } from '@chantier/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, Save, Trash2 } from 'lucide-react';
@@ -19,6 +21,7 @@ import { Button, ConfirmDialog, PageTitle } from '../../components/ui';
 import { useCompanySettings } from '../../lib/settings';
 import { useSession } from '../../sync/hooks';
 import { db, syncClient } from '../../sync/runtime';
+import { WorkerPrivacySection } from '../privacy/WorkerPrivacySection';
 
 type PayType = (typeof PAY_TYPES)[number];
 
@@ -28,6 +31,8 @@ interface Draft {
   trade: string;
   payType: PayType;
   dailyRate: string;
+  /** Date à laquelle l'ouvrier a été informé (note lue ou remise), null sinon. */
+  informedAt: string | null;
   projectIds: Set<string>;
 }
 
@@ -38,6 +43,7 @@ function toDraft(worker: WorkerRow | undefined, projectIds: string[]): Draft {
     trade: worker?.trade ?? '',
     payType: worker?.payType ?? 'journalier',
     dailyRate: typeof worker?.dailyRate === 'number' ? String(worker.dailyRate) : '',
+    informedAt: worker?.informedAt ?? null,
     projectIds: new Set(projectIds),
   };
 }
@@ -130,6 +136,7 @@ function WorkerForm({ id, data }: { id: string | undefined; data: WorkerData }) 
         phone: nullable(draft.phone),
         trade: nullable(draft.trade),
         payType: draft.payType,
+        informedAt: draft.informedAt,
         ...(showAmounts && rate !== null ? { dailyRate: rate } : {}),
       };
       let workerId = id;
@@ -139,7 +146,8 @@ function WorkerForm({ id, data }: { id: string | undefined; data: WorkerData }) 
         const before = data.worker!;
         const changes = Object.fromEntries(
           Object.entries(fields).filter(
-            ([key, value]) => (before as unknown as Record<string, unknown>)[key] !== value,
+            ([key, value]) =>
+              ((before as unknown as Record<string, unknown>)[key] ?? null) !== value,
           ),
         );
         if (Object.keys(changes).length > 0) await syncClient.update('worker', id!, changes);
@@ -232,6 +240,20 @@ function WorkerForm({ id, data }: { id: string | undefined; data: WorkerData }) 
               })}
             </Alert>
           )}
+          <CheckRow
+            checked={draft.informedAt !== null}
+            onChange={(checked) => set('informedAt', checked ? todayInDakar() : null)}
+          >
+            {t('privacy.informed')}
+            {draft.informedAt && (
+              <span className="block text-sm font-normal text-muted">
+                {t('privacy.informedOn', { date: formatDate(draft.informedAt) })}
+              </span>
+            )}
+          </CheckRow>
+          <Link to="/confidentialite/ouvriers" className="inline-block font-bold underline">
+            {t('privacy.workerNotice')}
+          </Link>
         </fieldset>
 
         {canAssign && data.projects.length > 0 && (
@@ -267,6 +289,12 @@ function WorkerForm({ id, data }: { id: string | undefined; data: WorkerData }) 
         )}
         <p className="text-sm text-muted">{t('common.offlineSaved')}</p>
       </form>
+
+      {!isNew && data.worker && (
+        <div className="mt-6">
+          <WorkerPrivacySection worker={data.worker} role={role} />
+        </div>
+      )}
 
       {confirmDelete && (
         <ConfirmDialog

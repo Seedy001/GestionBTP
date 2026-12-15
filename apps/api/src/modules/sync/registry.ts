@@ -91,7 +91,7 @@ export const SERVER_ENTITIES: Record<SyncEntity, ServerEntityConfig> = {
   },
   worker: {
     model: 'worker',
-    dateOnlyFields: [],
+    dateOnlyFields: ['informedAt'],
     references: {},
   },
   projectWorker: {

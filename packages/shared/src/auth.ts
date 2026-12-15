@@ -56,6 +56,8 @@ export const sessionUserSchema = z.object({
   name: z.string(),
   phone: z.string(),
   role: roleSchema,
+  /** Version de la note d'information lue par ce compte (`null` : jamais lue). */
+  privacyNoticeVersion: z.string().nullable().optional(),
 });
 export type SessionUser = z.infer<typeof sessionUserSchema>;
 

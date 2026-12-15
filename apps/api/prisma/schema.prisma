@@ -200,15 +200,21 @@ model SyncState {
 }
 
 model User {
-  id           String  @id @db.Uuid
-  companyId    String  @map("company_id") @db.Uuid
-  name         String
+  id                   String    @id @db.Uuid
+  companyId            String    @map("company_id") @db.Uuid
+  name                 String
   /// Identifiant de connexion, au format international (+221…). Unique sur toute la plateforme.
-  phone        String  @unique
-  email        String?
-  passwordHash String  @map("password_hash")
-  role         Role
-  active       Boolean @default(true)
+  phone                String    @unique
+  email                String?
+  passwordHash         String    @map("password_hash")
+  role                 Role
+  active               Boolean   @default(true)
+  /// Version de la note d'information sur les données personnelles lue par la personne
+  /// (PRIVACY_NOTICE_VERSION, @chantier/shared), et date de la lecture.
+  privacyNoticeVersion String?   @map("privacy_notice_version")
+  privacyAcceptedAt    DateTime? @map("privacy_accepted_at") @db.Timestamptz(3)
+  /// Compte effacé à la demande (données personnelles remplacées, historique gardé).
+  anonymizedAt         DateTime? @map("anonymized_at") @db.Timestamptz(3)
 
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
@@ -350,15 +356,19 @@ model Lot {
 // ---------------------------------------------------------------------------
 
 model Worker {
-  id                String  @id @db.Uuid
-  companyId         String  @map("company_id") @db.Uuid
-  name              String
-  phone             String?
+  id           String    @id @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  name         String
+  phone        String?
   /// Poste : maçon, ferrailleur, manœuvre, coffreur…
-  trade             String?
-  payType           PayType @default(journalier) @map("pay_type")
+  trade        String?
+  payType      PayType   @default(journalier) @map("pay_type")
   /// Taux journalier (FCFA). Jamais envoyé au chef de chantier.
-  dailyRate         BigInt  @default(0) @map("daily_rate")
+  dailyRate    BigInt    @default(0) @map("daily_rate")
+  /// Jour où l'ouvrier a reçu la note d'information sur ses données (lue ou remise).
+  informedAt   DateTime? @map("informed_at") @db.Date
+  /// Ouvrier effacé à la demande (données personnelles remplacées, pointages gardés).
+  anonymizedAt DateTime? @map("anonymized_at") @db.Timestamptz(3)
 
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)

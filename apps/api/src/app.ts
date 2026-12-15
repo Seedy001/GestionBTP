@@ -12,6 +12,7 @@ import { authRoutes } from './modules/auth/routes';
 import { companyRoutes } from './modules/company/routes';
 import { exportRoutes } from './modules/exports/routes';
 import { payrollRoutes } from './modules/payroll/routes';
+import { privacyRoutes } from './modules/privacy/routes';
 import { syncRoutes } from './modules/sync/routes';
 import { userRoutes } from './modules/users/routes';
 import { authPlugin } from './plugins/auth';
@@ -109,6 +110,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(companyRoutes, { prefix: '/company' });
   await app.register(payrollRoutes, { prefix: '/payroll' });
   await app.register(exportRoutes, { prefix: '/exports' });
+  await app.register(privacyRoutes, { prefix: '/privacy' });
 
   return app;
 }

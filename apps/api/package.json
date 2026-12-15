@@ -14,7 +14,8 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
-    "db:test:prepare": "tsx scripts/prepare-test-db.ts"
+    "db:test:prepare": "tsx scripts/prepare-test-db.ts",
+    "privacy:purge": "tsx scripts/purge-expired.ts"
   },
   "dependencies": {
     "@chantier/shared": "workspace:*",

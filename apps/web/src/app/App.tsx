@@ -4,6 +4,7 @@ import { AppLayout } from '../components/AppLayout';
 import { AttendancePage } from '../features/attendance/AttendancePage';
 import { LoginPage } from '../features/auth/LoginPage';
 import { MorePage } from '../features/more/MorePage';
+import { PrivacyGate } from '../features/privacy/PrivacyGate';
 import { FinancesPage, StockPage } from '../features/placeholder/ComingSoonPages';
 import { ProjectsPage } from '../features/projects/ProjectsPage';
 import { TodayPage } from '../features/today/TodayPage';
@@ -32,6 +33,9 @@ const CompanySettingsPage = lazy(() =>
 const HolidaysPage = lazy(() =>
   import('../features/company/HolidaysPage').then((m) => ({ default: m.HolidaysPage })),
 );
+const PrivacyNoticePage = lazy(() =>
+  import('../features/privacy/PrivacyNoticePage').then((m) => ({ default: m.PrivacyNoticePage })),
+);
 const AccountsPage = lazy(() =>
   import('../features/accounts/AccountsPage').then((m) => ({ default: m.AccountsPage })),
 );
@@ -47,26 +51,30 @@ export function App() {
   if (status !== 'authenticated') return <LoginPage />;
 
   return (
-    <Routes>
-      <Route element={<AppLayout />}>
-        <Route index element={<TodayPage />} />
-        <Route path="pointage" element={<AttendancePage />} />
-        <Route path="validation" element={<ValidationPage />} />
-        <Route path="chantiers" element={<ProjectsPage />} />
-        <Route path="chantiers/nouveau" element={<ProjectFormPage />} />
-        <Route path="chantiers/:id" element={<ProjectFormPage />} />
-        <Route path="ouvriers" element={<WorkersPage />} />
-        <Route path="ouvriers/nouveau" element={<WorkerFormPage />} />
-        <Route path="ouvriers/:id" element={<WorkerFormPage />} />
-        <Route path="comptes" element={<AccountsPage />} />
-        <Route path="paie" element={<PayrollPage />} />
-        <Route path="entreprise" element={<CompanySettingsPage />} />
-        <Route path="jours-feries" element={<HolidaysPage />} />
-        <Route path="stock" element={<StockPage />} />
-        <Route path="finances" element={<FinancesPage />} />
-        <Route path="plus" element={<MorePage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-    </Routes>
+    <PrivacyGate>
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route index element={<TodayPage />} />
+          <Route path="pointage" element={<AttendancePage />} />
+          <Route path="validation" element={<ValidationPage />} />
+          <Route path="chantiers" element={<ProjectsPage />} />
+          <Route path="chantiers/nouveau" element={<ProjectFormPage />} />
+          <Route path="chantiers/:id" element={<ProjectFormPage />} />
+          <Route path="ouvriers" element={<WorkersPage />} />
+          <Route path="ouvriers/nouveau" element={<WorkerFormPage />} />
+          <Route path="ouvriers/:id" element={<WorkerFormPage />} />
+          <Route path="comptes" element={<AccountsPage />} />
+          <Route path="paie" element={<PayrollPage />} />
+          <Route path="entreprise" element={<CompanySettingsPage />} />
+          <Route path="jours-feries" element={<HolidaysPage />} />
+          <Route path="stock" element={<StockPage />} />
+          <Route path="finances" element={<FinancesPage />} />
+          <Route path="plus" element={<MorePage />} />
+          <Route path="confidentialite" element={<PrivacyNoticePage kind="account" />} />
+          <Route path="confidentialite/ouvriers" element={<PrivacyNoticePage kind="worker" />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </PrivacyGate>
   );
 }

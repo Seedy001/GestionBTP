@@ -29,6 +29,7 @@ interface UserRecord {
   name: string;
   phone: string;
   role: SessionUser['role'];
+  privacyNoticeVersion?: string | null;
 }
 
 interface CompanyRecord {
@@ -45,7 +46,13 @@ interface CompanyRecord {
 }
 
 export function toSessionUser(user: UserRecord): SessionUser {
-  return { id: user.id, name: user.name, phone: user.phone, role: user.role };
+  return {
+    id: user.id,
+    name: user.name,
+    phone: user.phone,
+    role: user.role,
+    privacyNoticeVersion: user.privacyNoticeVersion ?? null,
+  };
 }
 
 export function toSessionCompany(company: CompanyRecord): SessionCompany {

@@ -26,10 +26,15 @@ Les paramètres 1 à 3 servaient aux situations et aux factures, retirées du p�
 et paiements restent au comptable ou aux RH, voir [ROADMAP.md](ROADMAP.md)). Ils restent
 dans les réglages sans être utilisés.
 
-8. **Données personnelles.** Le schéma prévoit le chiffrement du numéro de pièce et la
-   suppression logique, mais ni le recueil du consentement ni les procédures d'accès et de
-   suppression ne sont implémentés (Phase 6). La conformité à la loi sénégalaise sur les données
-   personnelles est à vérifier avec un juriste ou la CDP avant toute mise en production.
+8. **Données personnelles — étape 3.** Plus de numéro de pièce d'identité (décision de
+   Metsan, 14 décembre 2026). Information des comptes (note à lire après la connexion) et des
+   ouvriers (case « informé » sur la fiche), export et effacement d'une personne, purge des
+   codes et sessions expirés : voir [DONNEES-PERSONNELLES.md](DONNEES-PERSONNELLES.md).
+   À valider : (a) effacer = anonymiser, en gardant pointages validés et paies sans le nom ;
+   (b) l'effacement d'un ouvrier est refusé tant qu'il a des pointages non validés ; (c) base
+   légale des ouvriers = contrat de travail (information, pas consentement) ; (d) durée de
+   conservation après le départ d'un ouvrier (pas d'effacement automatique pour l'instant). La
+   conformité reste à vérifier avec un juriste ou la CDP avant la mise en production.
 9. **Statut « retard » — DÉCISION (Metsan, 15 décembre 2026).** L'application ne retire rien de
    la paie : une journée « retard » est payée comme une journée complète. Le chef de chantier
    note seulement que l'ouvrier est arrivé en retard et de combien de minutes (`lateMinutes`,

@@ -59,9 +59,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   // Garde-fou : refuser de démarrer en production avec les secrets d'exemple.
   if (env.NODE_ENV === 'production') {
     if (INSECURE_DEFAULTS.includes(env.JWT_SECRET)) {
-      throw new Error(
-        'Secret d’exemple détecté : définir JWT_SECRET avant la mise en production.',
-      );
+      throw new Error('Secret d’exemple détecté : définir JWT_SECRET avant la mise en production.');
     }
     // Les codes écrits dans les journaux ne protègent rien : interdit en production.
     if (env.OTP_PROVIDER === 'console') {

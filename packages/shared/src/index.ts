@@ -4,6 +4,7 @@ export * from './company';
 export * from './entities';
 export * from './format';
 export * from './payroll';
+export * from './privacy';
 export * from './roles';
 export * from './settings';
 export * from './sync';

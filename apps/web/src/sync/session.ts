@@ -156,6 +156,12 @@ export class SessionStore {
     this.save({ ...this.stored, company });
   }
 
+  /** Met à jour l'utilisateur de la session (par exemple après la lecture de la note sur les données). */
+  updateUser(user: SessionUser): void {
+    if (this.stored.status !== 'authenticated') return;
+    this.save({ ...this.stored, user });
+  }
+
   /** Mot de passe oublié : demande un code à usage unique par SMS ou WhatsApp. */
   async requestPasswordCode(phone: string, channel: 'sms' | 'whatsapp'): Promise<void> {
     const response = await this.raw('/auth/password/forgot', {
