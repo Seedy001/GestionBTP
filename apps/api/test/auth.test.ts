@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { decryptField, encryptField } from '../src/lib/crypto';
 import {
   type Account,
   type TestContext,
@@ -296,25 +295,5 @@ describe('entreprise supprimée', () => {
     expect(res.status).toBe(401);
     expect(res.body.error.code).toBe('session_expired');
     await http(ctx).get('/auth/me').set(bearer(owner)).expect(401);
-  });
-});
-
-describe('chiffrement des champs sensibles', () => {
-  const key = Buffer.alloc(32, 9).toString('base64');
-
-  it('chiffre et déchiffre un numéro de pièce d’identité', () => {
-    const stored = encryptField('1 234 1990 01234', key);
-    expect(stored).not.toContain('1990');
-    expect(stored.startsWith('v1.')).toBe(true);
-    expect(decryptField(stored, key)).toBe('1 234 1990 01234');
-    // Deux chiffrements du même texte diffèrent (vecteur d'initialisation aléatoire).
-    expect(encryptField('1 234 1990 01234', key)).not.toBe(stored);
-  });
-
-  it('détecte une donnée altérée ou une mauvaise clé', () => {
-    const stored = encryptField('secret', key);
-    const tampered = stored.slice(0, -2) + (stored.endsWith('AA') ? 'BB' : 'AA');
-    expect(() => decryptField(tampered, key)).toThrow();
-    expect(() => decryptField(stored, Buffer.alloc(32, 1).toString('base64'))).toThrow();
   });
 });

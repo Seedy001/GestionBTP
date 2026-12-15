@@ -5,5 +5,4 @@ process.env.DATABASE_URL ??= 'postgresql://chantier:chantier@localhost:5432/chan
 process.env.TEST_DATABASE_URL ??=
   'postgresql://chantier:chantier@localhost:5432/chantierfacile_test';
 process.env.JWT_SECRET ??= 'secret-de-test-uniquement-0123456789-abcdef';
-process.env.FIELD_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString('base64');
 process.env.ALLOW_REGISTRATION = 'true';

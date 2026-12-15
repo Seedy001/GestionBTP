@@ -16,7 +16,7 @@ export interface AuditEntry {
 /**
  * Ajoute une ligne au journal d'audit.
  * À appeler dans la MÊME transaction que l'action tracée : pas d'action sensible sans trace.
- * Ne jamais y mettre de mot de passe, de jeton ou de numéro de pièce d'identité.
+ * Ne jamais y mettre de mot de passe ni de jeton (voir aussi l'effacement : modules/privacy).
  */
 export async function audit(db: Db, entry: AuditEntry): Promise<void> {
   await db.auditLog.create({

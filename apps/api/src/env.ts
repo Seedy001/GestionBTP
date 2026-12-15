@@ -29,9 +29,6 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32, 'JWT_SECRET doit faire au moins 32 caractères'),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).default(30),
-  FIELD_ENCRYPTION_KEY: z.string().refine((v) => Buffer.from(v, 'base64').length === 32, {
-    message: 'FIELD_ENCRYPTION_KEY doit contenir 32 octets encodés en base64',
-  }),
   ALLOW_REGISTRATION: booleanString.default(false),
   /** Envoi des codes « mot de passe oublié » : `console` (dév.) ou `disabled`. Voir lib/otp.ts. */
   OTP_PROVIDER: z.enum(['console', 'disabled']).default('console'),
@@ -39,10 +36,7 @@ const envSchema = z.object({
 
 export type Env = z.infer<typeof envSchema>;
 
-const INSECURE_DEFAULTS = [
-  'change-me-change-me-change-me-change-me',
-  'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-];
+const INSECURE_DEFAULTS = ['change-me-change-me-change-me-change-me'];
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const parsed = envSchema.safeParse(source);
@@ -64,12 +58,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
 
   // Garde-fou : refuser de démarrer en production avec les secrets d'exemple.
   if (env.NODE_ENV === 'production') {
-    if (
-      INSECURE_DEFAULTS.includes(env.JWT_SECRET) ||
-      INSECURE_DEFAULTS.includes(env.FIELD_ENCRYPTION_KEY)
-    ) {
+    if (INSECURE_DEFAULTS.includes(env.JWT_SECRET)) {
       throw new Error(
-        'Secrets d’exemple détectés : définir JWT_SECRET et FIELD_ENCRYPTION_KEY avant la mise en production.',
+        'Secret d’exemple détecté : définir JWT_SECRET avant la mise en production.',
       );
     }
     // Les codes écrits dans les journaux ne protègent rien : interdit en production.

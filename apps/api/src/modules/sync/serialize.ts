@@ -19,8 +19,7 @@ function toWire(value: unknown, dateOnly: boolean): unknown {
 /**
  * Convertit une ligne de base en objet envoyé au téléphone.
  *
- * Liste BLANCHE de champs : seuls les champs déclarés partent. `company_id`, le numéro de
- * pièce chiffré ou tout champ ajouté plus tard au schéma ne fuient jamais par oubli.
+ * Liste BLANCHE de champs : seuls les champs déclarés partent. `company_id` ou tout champ ajouté plus tard au schéma ne fuient jamais par oubli.
  * Les montants sont retirés pour les rôles qui ne doivent pas les voir (chef de chantier).
  */
 export function serializeRow(entity: SyncEntity, row: DbRow, role: Role): Record<string, unknown> {

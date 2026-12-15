@@ -359,8 +359,6 @@ model Worker {
   payType           PayType @default(journalier) @map("pay_type")
   /// Taux journalier (FCFA). Jamais envoyé au chef de chantier.
   dailyRate         BigInt  @default(0) @map("daily_rate")
-  /// Numéro de pièce d'identité chiffré (AES-256-GCM). Jamais synchronisé vers les téléphones.
-  idNumberEncrypted String? @map("id_number_encrypted")
 
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)

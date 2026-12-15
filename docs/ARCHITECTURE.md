@@ -108,7 +108,8 @@ le nouveau curseur sont enregistrés dans la même transaction.
   la requête. Chaque référence (chantier, ouvrier, lot) est vérifiée dans la même entreprise.
 - **Montants** : le serveur retire les champs monétaires des données envoyées au chef de
   chantier ; ils n'existent pas sur son téléphone. La sérialisation fonctionne par liste blanche.
-- **Champs sensibles** : chiffrement AES-256-GCM (numéro de pièce), jamais synchronisé.
+- **Pas de numéro de pièce d'identité** : l'application ne le demande ni ne le garde
+  (décision du 14 décembre 2026, voir [DONNEES-PERSONNELLES.md](DONNEES-PERSONNELLES.md)).
 - **Divers** : limitation de débit (plus stricte sur la connexion), en-têtes Helmet, CORS
   restreint, en-têtes d'authentification masqués dans les logs, refus de démarrer en production
   avec les secrets d'exemple.
@@ -121,8 +122,7 @@ PostgreSQL contient toutes les données métier ; le stockage S3 contiendra les 
   archivage continu des journaux (WAL) si l'hébergeur le propose. Tester une restauration
   chaque trimestre.
 - Photos : activer le versionnage du bucket.
-- Les secrets (`JWT_SECRET`, `FIELD_ENCRYPTION_KEY`) se sauvegardent à part : sans la clé de
-  chiffrement, les numéros de pièce sont irrécupérables.
+- Le secret `JWT_SECRET` se sauvegarde à part, hors de la base.
 
 ## Tests
 
