@@ -20,6 +20,7 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { ExportButtons } from '../../components/ExportButtons';
 import { Alert, SelectField, TextField } from '../../components/form';
 import { Button, Card, ConfirmDialog, EmptyState, PageTitle } from '../../components/ui';
 import { useActiveProject } from '../../lib/activeProject';
@@ -304,6 +305,13 @@ export function PayrollPage() {
                   <div className="pb-4">
                     <PayrollLines payroll={openDetail} />
                     <div className="mt-3 space-y-3">
+                      <ExportButtons
+                        path={`/exports/payroll/${openDetail.id}`}
+                        title={t('payroll.exportTitle', {
+                          from: formatDate(openDetail.from),
+                          to: formatDate(openDetail.to),
+                        })}
+                      />
                       {isOwner && openDetail.status === 'cloturee' && (
                         <Button
                           variant="secondary"
@@ -320,6 +328,20 @@ export function PayrollPage() {
             ))}
           </ul>
         </Card>
+
+        {selectedId && range.from <= range.to && (
+          <Card>
+            <h2 className="mb-1 text-xl font-bold">{t('payroll.sheetTitle')}</h2>
+            <p className="mb-3 text-sm text-muted">{t('payroll.sheetHelp')}</p>
+            <ExportButtons
+              path={`/exports/attendance?${query}`}
+              title={t('exports.sheetName', {
+                from: formatDate(range.from),
+                to: formatDate(range.to),
+              })}
+            />
+          </Card>
+        )}
 
         {isOwner && (
           <Link

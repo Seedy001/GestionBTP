@@ -148,7 +148,9 @@
       "overtime_invalid": "Heures supplémentaires : un nombre entre 0 et 24.",
       "night_invalid": "Heures de nuit : un nombre entre 0 et 24.",
       "night_over_overtime": "Les heures de nuit ne peuvent pas dépasser les heures supplémentaires."
-    }
+    },
+    "sheetTitle": "Fiche de pointage de la semaine",
+    "sheetHelp": "Du {{from}} au {{to}}, en PDF à envoyer sur WhatsApp ou en Excel."
   },
   "projects": {
     "title": "Chantiers",
@@ -459,7 +461,10 @@
       "forbidden": "Votre profil ne permet pas cette action.",
       "offline": "Pas de réseau. Réessayez une fois connecté.",
       "unknown": "Impossible pour le moment. Réessayez."
-    }
+    },
+    "exportTitle": "État de paie du {{from}} au {{to}}",
+    "sheetTitle": "Fiche de pointage de la période",
+    "sheetHelp": "Présences et heures, sans montant."
   },
   "company": {
     "title": "Entreprise et paie",
@@ -540,6 +545,21 @@
       "forbidden": "Votre profil ne permet pas cette action.",
       "offline": "Pas de réseau. Réessayez une fois connecté.",
       "unknown": "Impossible pour le moment. Réessayez."
+    }
+  },
+  "exports": {
+    "share": "Partager (PDF)",
+    "excel": "Excel",
+    "preparing": "Préparation…",
+    "downloaded": "Fichier téléchargé : {{name}}",
+    "offline": "Les documents se préparent en ligne. Reconnectez-vous au réseau.",
+    "sheetName": "Fiche de pointage du {{from}} au {{to}}",
+    "errors": {
+      "offline": "Pas de réseau. Réessayez une fois connecté.",
+      "forbidden": "Votre profil ne permet pas d'éditer ce document.",
+      "not_found": "Document introuvable : le chantier ne vous est peut-être pas affecté.",
+      "validation": "Vérifiez les dates (31 jours au plus).",
+      "unknown": "Document impossible à préparer pour le moment. Réessayez."
     }
   }
 }

@@ -4,11 +4,12 @@ import { AlertTriangle, ArrowLeft, CheckCheck, Lock, SlidersHorizontal, Users } 
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { ExportButtons } from '../../components/ExportButtons';
 import { TextField } from '../../components/form';
-import { Button, EmptyState, PageTitle } from '../../components/ui';
+import { Button, Card, EmptyState, PageTitle } from '../../components/ui';
 import { useActiveProject } from '../../lib/activeProject';
 import { db, syncClient } from '../../sync/runtime';
-import { addDays } from '../validation/dates';
+import { addDays, mondayOf } from '../validation/dates';
 import { AttendanceEditor } from './AttendanceEditor';
 
 /** Jours passés que l'on peut encore pointer ou corriger depuis le téléphone. */
@@ -241,6 +242,23 @@ export function AttendancePage() {
           );
         })}
       </ul>
+
+      <Card className="mt-6">
+        <h2 className="mb-1 text-lg font-bold">{t('attendance.sheetTitle')}</h2>
+        <p className="mb-3 text-sm text-muted">
+          {t('attendance.sheetHelp', {
+            from: formatDate(mondayOf(today)),
+            to: formatDate(addDays(mondayOf(today), 6)),
+          })}
+        </p>
+        <ExportButtons
+          path={`/exports/attendance?projectId=${projectId}&from=${mondayOf(today)}&to=${addDays(mondayOf(today), 6)}`}
+          title={t('exports.sheetName', {
+            from: formatDate(mondayOf(today)),
+            to: formatDate(addDays(mondayOf(today), 6)),
+          })}
+        />
+      </Card>
 
       {editing && (
         <AttendanceEditor

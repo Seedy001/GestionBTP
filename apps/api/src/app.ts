@@ -10,6 +10,7 @@ import { ConsoleOtpSender, DisabledOtpSender, type OtpSender } from './lib/otp';
 import { attendanceRoutes } from './modules/attendance/routes';
 import { authRoutes } from './modules/auth/routes';
 import { companyRoutes } from './modules/company/routes';
+import { exportRoutes } from './modules/exports/routes';
 import { payrollRoutes } from './modules/payroll/routes';
 import { syncRoutes } from './modules/sync/routes';
 import { userRoutes } from './modules/users/routes';
@@ -107,6 +108,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(attendanceRoutes, { prefix: '/attendance' });
   await app.register(companyRoutes, { prefix: '/company' });
   await app.register(payrollRoutes, { prefix: '/payroll' });
+  await app.register(exportRoutes, { prefix: '/exports' });
 
   return app;
 }
