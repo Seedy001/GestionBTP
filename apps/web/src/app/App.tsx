@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { AppLayout } from '../components/AppLayout';
 import { AttendancePage } from '../features/attendance/AttendancePage';
@@ -10,6 +10,31 @@ import { TodayPage } from '../features/today/TodayPage';
 import { ValidationPage } from '../features/validation/ValidationPage';
 import { useSession } from '../sync/hooks';
 import { startAutoSync } from '../sync/runtime';
+
+// Écrans de gestion (bureau) : chargés à la demande pour garder l'application légère sur le terrain.
+const ProjectFormPage = lazy(() =>
+  import('../features/projects/ProjectFormPage').then((m) => ({ default: m.ProjectFormPage })),
+);
+const WorkersPage = lazy(() =>
+  import('../features/workers/WorkersPage').then((m) => ({ default: m.WorkersPage })),
+);
+const WorkerFormPage = lazy(() =>
+  import('../features/workers/WorkerFormPage').then((m) => ({ default: m.WorkerFormPage })),
+);
+const PayrollPage = lazy(() =>
+  import('../features/payroll/PayrollPage').then((m) => ({ default: m.PayrollPage })),
+);
+const CompanySettingsPage = lazy(() =>
+  import('../features/company/CompanySettingsPage').then((m) => ({
+    default: m.CompanySettingsPage,
+  })),
+);
+const HolidaysPage = lazy(() =>
+  import('../features/company/HolidaysPage').then((m) => ({ default: m.HolidaysPage })),
+);
+const AccountsPage = lazy(() =>
+  import('../features/accounts/AccountsPage').then((m) => ({ default: m.AccountsPage })),
+);
 
 export function App() {
   const { status } = useSession();
@@ -28,6 +53,15 @@ export function App() {
         <Route path="pointage" element={<AttendancePage />} />
         <Route path="validation" element={<ValidationPage />} />
         <Route path="chantiers" element={<ProjectsPage />} />
+        <Route path="chantiers/nouveau" element={<ProjectFormPage />} />
+        <Route path="chantiers/:id" element={<ProjectFormPage />} />
+        <Route path="ouvriers" element={<WorkersPage />} />
+        <Route path="ouvriers/nouveau" element={<WorkerFormPage />} />
+        <Route path="ouvriers/:id" element={<WorkerFormPage />} />
+        <Route path="comptes" element={<AccountsPage />} />
+        <Route path="paie" element={<PayrollPage />} />
+        <Route path="entreprise" element={<CompanySettingsPage />} />
+        <Route path="jours-feries" element={<HolidaysPage />} />
         <Route path="stock" element={<StockPage />} />
         <Route path="finances" element={<FinancesPage />} />
         <Route path="plus" element={<MorePage />} />

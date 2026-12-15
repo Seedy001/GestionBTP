@@ -11,29 +11,32 @@ décision métier ou juridique), **DÉCISION** (choix technique assumé, révisa
 Aucune de ces valeurs n'est codée en dur : ce sont des paramètres de l'entreprise
 (`companies`, `packages/shared/src/settings.ts`).
 
-| #   | Paramètre                             | Valeur par défaut | À valider avec                                              |
-| --- | ------------------------------------- | ----------------- | ----------------------------------------------------------- |
-| 1   | TVA                                   | 18 %              | Comptable (exonérations éventuelles selon le marché)        |
-| 2   | Retenue de garantie                   | 5 %               | Contrats types de l'entreprise (5 % et 10 % se rencontrent) |
-| 3   | Avance de démarrage                   | 0 %               | Contrats                                                    |
-| 4   | Majoration des heures supplémentaires | +15 % (× 1,15)    | Convention collective du BTP / inspection du travail        |
-| 5   | Heures par journée de travail         | 8 h               | Usage de l'entreprise                                       |
-| 6   | Période de paie                       | 7 jours           | Usage de l'entreprise (semaine ou quinzaine)                |
-| 7   | Seuil d'alerte budget / avancement    | 10 points         | Gérant                                                      |
+| #   | Paramètre                             | Valeur par défaut  | À valider avec                                              |
+| --- | ------------------------------------- | ------------------ | ----------------------------------------------------------- |
+| 1   | TVA                                   | 18 %               | Comptable (exonérations éventuelles selon le marché)        |
+| 2   | Retenue de garantie                   | 5 %                | Contrats types de l'entreprise (5 % et 10 % se rencontrent) |
+| 3   | Avance de démarrage                   | 0 %                | Contrats                                                    |
+| 4   | Majoration des heures supplémentaires | grille, voir n° 30 | Comptable, inspection du travail (voir n° 30 à 36)          |
+| 5   | Heures par journée de travail         | 8 h                | Usage de l'entreprise                                       |
+| 6   | Période de paie                       | 7 jours            | Usage de l'entreprise (semaine ou quinzaine)                |
+| 7   | Seuil d'alerte budget / avancement    | 10 points          | Gérant                                                      |
 
 8. **Données personnelles.** Le schéma prévoit le chiffrement du numéro de pièce et la
    suppression logique, mais ni le recueil du consentement ni les procédures d'accès et de
    suppression ne sont implémentés (Phase 6). La conformité à la loi sénégalaise sur les données
    personnelles est à vérifier avec un juriste ou la CDP avant toute mise en production.
-9. **Statut « retard ».** Compté comme une présence dans le résumé du pointage. Son effet sur la
-   paie reste à définir en Phase 1.
-10. **Fusion de deux pointages contradictoires.** Le statut retenu est celui de la dernière
-    saisie arrivée ; les heures sup prennent le maximum ; la ligne est marquée « à vérifier ».
-    **Proposé à l'étape 1 (à confirmer par Metsan) :** une ligne « à vérifier » bloque la
-    validation de sa période (`409 needs_review`) tant que le conducteur de travaux ou le patron
-    ne l'a pas confirmée (« Le pointage est juste ») ou corrigée puis confirmée. La clôture de
-    paie (étape 2) n'acceptera que des pointages validés : une ligne contradictoire ne peut donc
-    pas partir en paie sans qu'un responsable ait tranché.
+9. **Statut « retard ».** Compté comme une présence. Sur la paie, l'entreprise choisit le
+   nombre d'heures retirées à une journée « retard » (`lateDeductionHours`) ; **par défaut 0 :
+   la journée est payée en entier.** À décider avec le comptable : retenir le temps perdu est
+   permis, une sanction pécuniaire ne l'est pas.
+10. **Fusion de deux pointages contradictoires — DÉCISION (Metsan, 14 décembre 2026).** Le
+    statut retenu est celui de la dernière saisie arrivée ; les heures sup et les heures de nuit
+    prennent le maximum (la nuit jamais au-delà des heures sup) ; la ligne est marquée « à
+    vérifier ». Une ligne « à vérifier » bloque la validation de sa période
+    (`409 needs_review`) tant que le conducteur de travaux ou le patron ne l'a pas confirmée
+    (« Le pointage est juste ») ou corrigée puis confirmée. La clôture de paie n'accepte que des
+    pointages validés : une ligne contradictoire ne part donc jamais en paie sans qu'un
+    responsable ait tranché.
 
 ## Choix techniques — DÉCISION
 
@@ -94,19 +97,91 @@ Aucune de ces valeurs n'est codée en dur : ce sont des paramètres de l'entrepr
     l'indicateur de synchronisation et « Plus » indique depuis quand. Le délai est mesuré depuis
     la première saisie mise en file sur le téléphone.
 
+## Paie des ouvriers (étape 2) — À VALIDER
+
+Sources consultées : Code du travail (loi n° 97-17, art. L.135 : 40 heures par semaine),
+décret n° 70-184 du 20 février 1970, convention collective nationale interprofessionnelle de
+2019 (art. 26 et 49), arrêté du 1er juillet 2023 sur le SMIG, protocole BTP de 2006 sur les
+salaires minimums. Ces textes n'ont pas été relus par un juriste : chaque taux est un paramètre
+de l'entreprise (« Plus » → « Entreprise et paie »), à confirmer avec le comptable ou
+l'inspection du travail.
+
+30. **Grille des heures supplémentaires (par défaut).** Au-delà de 40 h dans la semaine
+    (lundi → samedi) : +15 % de la 41e à la 48e heure, +40 % au-delà ; heures sup de nuit
+    +60 % ; heures du dimanche +60 % de jour, +100 % de nuit ; heures d'un jour férié +100 %
+    de jour comme de nuit. Jusqu'à 5 tranches, modifiables. Une paie clôturée garde la grille
+    de sa clôture : changer la grille ne modifie pas les paies passées.
+31. **Seuil des 40 h compté par chantier.** Un ouvrier qui travaille sur deux chantiers la même
+    semaine a deux calculs séparés. À revoir si ce cas est fréquent.
+32. **Semaines coupées.** Les heures d'une semaine coupée par le début ou la fin de la période
+    ne sont comptées que pour les jours de la période. Avec la période de 7 jours (lundi →
+    dimanche) proposée par défaut, le cas ne se présente pas ; à éviter avec une quinzaine qui
+    ne commence pas un lundi.
+33. **Heures de nuit.** Le pointage donne la part des heures supplémentaires faite de nuit ; la
+    plage horaire (22 h → 5 h ou 21 h → 5 h selon les textes) n'est pas contrôlée. La prime de
+    panier de nuit n'est pas gérée.
+34. **Jours fériés non travaillés.** Ils ne sont pas payés automatiquement aux journaliers. Le
+    1er mai est un jour chômé et payé pour les salariés : à confirmer pour les journaliers du
+    chantier. Les fêtes à date fixe, Pâques, l'Ascension et la Pentecôte s'ajoutent d'un appui ;
+    les fêtes musulmanes (Tamkharit, Magal, Maouloud, Korité, Tabaski) suivent la lune et sont
+    saisies à la main chaque année.
+35. **SMIG.** 371 FCFA de l'heure depuis le 1er juillet 2023. Un ouvrier dont le taux
+    journalier divisé par les heures de la journée est en dessous est signalé (liste des
+    ouvriers, fiche, paie). Le protocole BTP de 2006 fixe des minimums par catégorie, dont le
+    premier est sous le SMIG : c'est le SMIG qui s'applique.
+36. **Payé à la tâche, au mois.** Les tâcherons ne sont pas calculés au pointage (« à la
+    tâche » sur l'état de paie). Un ouvrier « mensuel » est calculé avec son taux journalier,
+    comme un journalier.
+37. **Montant brut seulement.** Ni avance, ni retenue, ni cotisation : `net = brut`. Les
+    avances sur salaire arriveront avec les dépenses (étape 5 du ROADMAP).
+38. **Qui clôture.** Patron, conducteur de travaux et comptable (les profils qui voient les
+    montants) voient et clôturent la paie. La clôture refuse une période qui contient un
+    pointage non validé (`409 not_validated`) ou qui chevauche une paie clôturée
+    (`409 period_overlap`). 31 jours au plus.
+39. **Verrou.** Une fois la paie clôturée, plus personne ne peut créer, modifier ou supprimer un
+    pointage de ces jours sur ce chantier, même le patron : la synchronisation le refuse
+    (« paie clôturée »).
+40. **Réouverture.** Réservée au patron, impossible pour une paie marquée payée. La paie est
+    supprimée logiquement (gardée en base) et l'opération est tracée dans le journal d'audit
+    avec les montants d'avant.
+
+## Choix techniques de l'étape 2 — DÉCISION
+
+41. **Mot de passe oublié.** Code à 6 chiffres envoyé par SMS ou WhatsApp, valable 10 minutes,
+    5 essais au plus, un code à la fois, 60 secondes entre deux demandes et 5 par heure et par
+    compte. Le serveur répond de la même façon que le numéro existe ou non. Le code est gardé
+    haché (HMAC). Un changement réussi ferme toutes les sessions du compte. Demandes, blocages
+    et changements sont tracés dans le journal d'audit.
+42. **Fournisseur SMS / WhatsApp.** L'envoi passe par une interface (`OtpSender`). Seuls deux
+    fournisseurs existent : `console` (le code est écrit dans les journaux du serveur, pour le
+    développement) et `disabled`. Le serveur refuse de démarrer en production avec `console`.
+    Le choix d'un vrai fournisseur (Orange, Twilio, WhatsApp Business…) et son coût restent à
+    décider ; tant qu'il n'y en a pas, le patron change le mot de passe dans « Comptes ».
+43. **Logo dans la base.** Le logo de l'en-tête est réduit sur le téléphone (300 px au plus,
+    200 Ko au plus) et gardé dans la table `companies` : pas besoin du stockage de fichiers
+    avant les photos.
+44. **Exports produits par le serveur.** PDF avec les polices standard (pas de police à
+    embarquer, fichiers légers) ; les lettres hors de l'alphabet latin courant sont remplacées
+    (lettre sans accent, sinon « ? »). Excel : nombres en nombres, montants au format FCFA. La
+    fiche de pointage n'a aucun montant : le chef de chantier peut l'éditer pour ses chantiers.
+    L'état de paie (paie clôturée) a une colonne d'émargement pour la signature des ouvriers.
+45. **Partage.** Le bouton « Partager » ouvre la feuille de partage du téléphone (WhatsApp y
+    figure) ; sur ordinateur ou si le navigateur ne sait pas partager un fichier, le document est
+    téléchargé.
+46. **Rattrapage du pointage.** Le pointage d'un jour passé est possible jusqu'à 14 jours en
+    arrière depuis le téléphone, tant que le jour n'est ni validé ni dans une paie clôturée.
+47. **Liste des comptes.** Le conducteur de travaux peut lire la liste des comptes (pour choisir
+    les chefs de chantier d'un chantier) ; seul le patron les crée et les modifie.
+
 ## Limites connues de la Phase 0
 
 - Seules 6 entités sont synchronisées (chantiers, lots, affectations d'utilisateurs et
   d'ouvriers, ouvriers, pointages). Le schéma contient toutes les tables ; chaque phase
   branchera les siennes.
-- L'écran de pointage est une version de base (présent / absent, « Tous présents »).
 - Une modification refusée par le serveur reste affichée localement, signalée dans « Plus »,
   jusqu'à ce que l'utilisateur la renvoie ou l'annule (retour à la version serveur, étape 1).
-- La validation des pointages se fait depuis « Aujourd'hui » → « Valider les pointages ».
-  Corriger un pointage « à vérifier » se fait encore dans l'écran de pointage du jour : la
-  correction d'un jour passé arrivera avec l'écran de pointage complet (étape 2).
-- Les chantiers, ouvriers et comptes se créent par l'API ou les données de démo : leurs écrans
-  arrivent en Phase 1.
+- La validation des pointages se fait depuis « Aujourd'hui » → « Valider les pointages ». Un
+  pointage « à vérifier » d'un jour passé se corrige dans l'écran de pointage (choix du jour).
 - Les données de démo ne couvrent pas encore livraisons et situations (Phases 3 et 4).
-- Le JavaScript initial pèse environ 230 Ko gzip pour un budget de 300 Ko. Les modules des
-  phases suivantes devront être chargés à la demande.
+- Le JavaScript initial pèse environ 187 Ko gzip pour un budget de 300 Ko. Les écrans de
+  gestion (chantiers, ouvriers, comptes, paie, réglages) sont chargés à la demande.

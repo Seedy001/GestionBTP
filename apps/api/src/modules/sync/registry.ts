@@ -113,19 +113,33 @@ export const SERVER_ENTITIES: Record<SyncEntity, ServerEntityConfig> = {
      * (cas typique : deux chefs de chantier ont pointé hors ligne chacun de leur côté).
      * - la ligne arrivée en premier garde son identifiant ;
      * - le statut est celui de la dernière saisie arrivée ;
-     * - les heures supplémentaires prennent le maximum (on ne perd jamais d'heures déclarées) ;
+     * - les heures supplémentaires (et leur part de nuit) prennent le maximum (on ne perd jamais
+     *   d'heures déclarées) ;
      * - si les deux saisies différaient, la ligne est marquée « à vérifier ».
      */
     merge: (existing, incoming) => {
       const revived = existing.deletedAt !== null;
       const existingOvertime = Number(existing.overtimeHours);
       const incomingOvertime = Number(incoming.overtimeHours ?? 0);
+      const existingNight = Number(existing.nightHours ?? 0);
+      const incomingNight = Number(incoming.nightHours ?? 0);
       const differs =
-        !revived && (existing.status !== incoming.status || existingOvertime !== incomingOvertime);
+        !revived &&
+        (existing.status !== incoming.status ||
+          existingOvertime !== incomingOvertime ||
+          existingNight !== incomingNight);
+      const overtimeHours = revived
+        ? incomingOvertime
+        : Math.max(existingOvertime, incomingOvertime);
       return {
         data: {
           status: incoming.status,
-          overtimeHours: revived ? incomingOvertime : Math.max(existingOvertime, incomingOvertime),
+          overtimeHours,
+          // Les heures de nuit sont une part des heures supplémentaires : jamais au-delà.
+          nightHours: Math.min(
+            overtimeHours,
+            revived ? incomingNight : Math.max(existingNight, incomingNight),
+          ),
           lotId: incoming.lotId ?? existing.lotId,
           deletedAt: null,
           needsReview: revived ? false : existing.needsReview === true || differs,

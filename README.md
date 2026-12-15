@@ -3,12 +3,16 @@
 Gestion de chantier pour les PME du BTP au Sénégal. L'application fonctionne sans connexion et
 se synchronise au retour du réseau.
 
-**État : Phase 0 (fondations).** Authentification, rôles, synchronisation hors ligne, PWA
-installable et pointage de base. Voir [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et
-[docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md).
+**État : étape 2.** Authentification, rôles, synchronisation hors ligne, PWA installable,
+pointage complet (demi-journée, retard, heures sup et de nuit, rattrapage), validation, écrans
+des chantiers, ouvriers et comptes, paie des ouvriers (grille d'heures supplémentaires, jours
+fériés, clôture), mot de passe oublié, fiche de pointage et état de paie en PDF et Excel. Voir
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md)
+(les taux de paie y sont **à valider**).
 
 **Suite :** l'ordre des étapes de travail et leurs tickets sont dans
-[docs/ROADMAP.md](docs/ROADMAP.md). Prochaine étape : corriger les fondations (#8).
+[docs/ROADMAP.md](docs/ROADMAP.md). Prochaine étape : données personnelles, sécurité et
+hébergement (#6).
 
 ## Démarrer en moins de 10 minutes
 
@@ -50,6 +54,12 @@ pnpm --filter @chantier/web build && pnpm --filter @chantier/web preview   # ter
 4. Recharger la page : l'application s'ouvre et les saisies sont toujours là.
 5. Repasser en ligne : le bandeau revient à « Tout est synchronisé ».
 
+### Essayer le mot de passe oublié
+
+En développement (`OTP_PROVIDER=console`), aucun SMS ni message WhatsApp ne part : le code à
+6 chiffres est écrit dans le terminal de l'API (ligne « OTP de développement »). Écran de
+connexion → « Mot de passe oublié ? ».
+
 ## Commandes
 
 | Commande                  | Effet                                                                 |
@@ -68,8 +78,10 @@ Pour Playwright, la première fois : `pnpm --filter @chantier/web exec playwrigh
 ## Variables d'environnement
 
 Toutes sont décrites dans [.env.example](.env.example). En production, définir au minimum
-`DATABASE_URL`, `JWT_SECRET`, `FIELD_ENCRYPTION_KEY`, `CORS_ORIGINS`, `NODE_ENV=production` et
-`ALLOW_REGISTRATION=false`. L'API refuse de démarrer en production avec les secrets d'exemple.
+`DATABASE_URL`, `JWT_SECRET`, `FIELD_ENCRYPTION_KEY`, `CORS_ORIGINS`, `NODE_ENV=production`,
+`ALLOW_REGISTRATION=false` et `OTP_PROVIDER=disabled` (tant qu'aucun fournisseur SMS ou
+WhatsApp n'est branché). L'API refuse de démarrer en production avec les secrets d'exemple ou
+avec `OTP_PROVIDER=console`.
 
 ## Conventions
 

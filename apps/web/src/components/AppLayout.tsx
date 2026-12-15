@@ -7,6 +7,7 @@ import {
   Package,
   Wallet,
 } from 'lucide-react';
+import { Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet } from 'react-router';
 import { useSession, useStalePending } from '../sync/hooks';
@@ -58,7 +59,10 @@ export function AppLayout() {
       </header>
 
       <main className="flex-1 px-4 pt-4 pb-28">
-        <Outlet />
+        {/* Les écrans de gestion sont chargés à la demande. */}
+        <Suspense fallback={<p className="text-base text-muted">{t('common.loading')}</p>}>
+          <Outlet />
+        </Suspense>
       </main>
 
       <nav

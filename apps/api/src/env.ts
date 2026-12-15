@@ -33,6 +33,8 @@ const envSchema = z.object({
     message: 'FIELD_ENCRYPTION_KEY doit contenir 32 octets encodés en base64',
   }),
   ALLOW_REGISTRATION: booleanString.default(false),
+  /** Envoi des codes « mot de passe oublié » : `console` (dév.) ou `disabled`. Voir lib/otp.ts. */
+  OTP_PROVIDER: z.enum(['console', 'disabled']).default('console'),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -68,6 +70,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     ) {
       throw new Error(
         'Secrets d’exemple détectés : définir JWT_SECRET et FIELD_ENCRYPTION_KEY avant la mise en production.',
+      );
+    }
+    // Les codes écrits dans les journaux ne protègent rien : interdit en production.
+    if (env.OTP_PROVIDER === 'console') {
+      throw new Error(
+        'OTP_PROVIDER=console est réservé au développement : choisir un fournisseur SMS/WhatsApp ou OTP_PROVIDER=disabled.',
       );
     }
   }

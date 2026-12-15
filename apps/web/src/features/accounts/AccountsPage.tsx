@@ -1,0 +1,285 @@
+import { type Role, type UserSummary, ROLES, createUserRequestSchema } from '@chantier/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, KeyRound, LogOut, Plus, UserCheck, UserX } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+import { Alert, SelectField, TextField } from '../../components/form';
+import { Button, Card, ConfirmDialog, PageTitle } from '../../components/ui';
+import { apiGet, apiSend, errorCode } from '../../lib/api';
+import { useOnline, useSession } from '../../sync/hooks';
+
+/** Rôles proposés à la création d'un compte (le client « viewer » arrivera avec ses rapports, Phase 6). */
+const ASSIGNABLE: Role[] = ROLES.filter((role) => role !== 'viewer');
+
+type PendingAction =
+  | { kind: 'toggle'; user: UserSummary }
+  | { kind: 'revoke'; user: UserSummary }
+  | { kind: 'password'; user: UserSummary };
+
+/** Comptes de l'entreprise : réservé au patron, en ligne uniquement. */
+export function AccountsPage() {
+  const { t } = useTranslation();
+  const online = useOnline();
+  const { user: me } = useSession();
+  const queryClient = useQueryClient();
+  const [creating, setCreating] = useState(false);
+  const [pending, setPending] = useState<PendingAction | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [message, setMessage] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
+
+  const users = useQuery({
+    queryKey: ['users'],
+    queryFn: () => apiGet<{ users: UserSummary[] }>('/users'),
+    enabled: online,
+  });
+
+  const errorText = (error: unknown) => {
+    const code = errorCode(error);
+    return t(`accounts.errors.${code}`, { defaultValue: t('accounts.errors.unknown') });
+  };
+
+  const update = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
+      apiSend<{ user: UserSummary }>('PATCH', `/users/${id}`, body),
+    onSuccess: () => {
+      setMessage({ tone: 'ok', text: t('accounts.saved') });
+      void queryClient.invalidateQueries({ queryKey: ['users'] });
+    },
+    onError: (error) => setMessage({ tone: 'danger', text: errorText(error) }),
+  });
+
+  const revoke = useMutation({
+    mutationFn: (id: string) =>
+      apiSend<{ revoked: number }>('POST', `/users/${id}/revoke-sessions`),
+    onSuccess: (result) =>
+      setMessage({ tone: 'ok', text: t('accounts.revoked', { count: result.revoked }) }),
+    onError: (error) => setMessage({ tone: 'danger', text: errorText(error) }),
+  });
+
+  const confirm = () => {
+    if (!pending) return;
+    const { kind, user } = pending;
+    setPending(null);
+    setMessage(null);
+    if (kind === 'toggle') update.mutate({ id: user.id, body: { active: !user.active } });
+    if (kind === 'revoke') revoke.mutate(user.id);
+    if (kind === 'password') {
+      update.mutate({ id: user.id, body: { password: newPassword } });
+      setNewPassword('');
+    }
+  };
+
+  return (
+    <>
+      <Link to="/plus" className="mb-2 inline-flex min-h-12 items-center gap-2 font-bold">
+        <ArrowLeft aria-hidden="true" className="size-5" /> {t('common.back')}
+      </Link>
+      <PageTitle>{t('accounts.title')}</PageTitle>
+      {!online ? (
+        <Alert tone="warn">{t('common.onlineOnly')}</Alert>
+      ) : (
+        <div className="space-y-4">
+          {message && <Alert tone={message.tone}>{message.text}</Alert>}
+          {creating ? (
+            <CreateUserForm
+              onDone={(created) => {
+                setCreating(false);
+                if (created) {
+                  setMessage({ tone: 'ok', text: t('accounts.created', { name: created.name }) });
+                  void queryClient.invalidateQueries({ queryKey: ['users'] });
+                }
+              }}
+            />
+          ) : (
+            <Button icon={Plus} onClick={() => setCreating(true)}>
+              {t('accounts.add')}
+            </Button>
+          )}
+
+          {users.isPending && <p className="text-base text-muted">{t('common.loading')}</p>}
+          {users.isError && <Alert>{errorText(users.error)}</Alert>}
+          <ul className="space-y-3">
+            {users.data?.users.map((account) => {
+              const isMe = account.id === me?.id;
+              return (
+                <li key={account.id}>
+                  <Card className={account.active ? '' : 'opacity-70'}>
+                    <div className="flex items-start justify-between gap-3">
+                      <h2 className="text-xl font-bold">{account.name}</h2>
+                      {!account.active && (
+                        <span className="shrink-0 rounded-full bg-danger-soft px-3 py-1 text-sm font-bold text-danger">
+                          {t('accounts.inactive')}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-base text-ink-soft">{account.phone}</p>
+                    <div className="mt-3">
+                      <SelectField
+                        label={t('accounts.role')}
+                        value={account.role}
+                        disabled={isMe || update.isPending}
+                        hint={isMe ? t('accounts.selfHint') : undefined}
+                        onChange={(e) => {
+                          setMessage(null);
+                          update.mutate({ id: account.id, body: { role: e.target.value } });
+                        }}
+                      >
+                        {ROLES.map((role) => (
+                          <option key={role} value={role}>
+                            {t(`roles.${role}`)}
+                          </option>
+                        ))}
+                      </SelectField>
+                    </div>
+                    <div className="mt-3 grid gap-2">
+                      <Button
+                        variant="secondary"
+                        icon={KeyRound}
+                        onClick={() => setPending({ kind: 'password', user: account })}
+                      >
+                        {t('accounts.setPassword')}
+                      </Button>
+                      {!isMe && (
+                        <>
+                          <Button
+                            variant="secondary"
+                            icon={LogOut}
+                            onClick={() => setPending({ kind: 'revoke', user: account })}
+                          >
+                            {t('accounts.revoke')}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            icon={account.active ? UserX : UserCheck}
+                            onClick={() => setPending({ kind: 'toggle', user: account })}
+                          >
+                            {account.active ? t('accounts.deactivate') : t('accounts.activate')}
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      {pending && (
+        <ConfirmDialog
+          title={t(
+            `accounts.confirm.${pending.kind}${pending.kind === 'toggle' && !pending.user.active ? 'On' : ''}`,
+            {
+              name: pending.user.name,
+            },
+          )}
+          confirmLabel={t('common.confirm')}
+          cancelLabel={t('common.cancel')}
+          onConfirm={() => {
+            if (pending.kind === 'password' && newPassword.length < 8) return;
+            confirm();
+          }}
+          onCancel={() => {
+            setPending(null);
+            setNewPassword('');
+          }}
+        >
+          {pending.kind === 'password' ? (
+            <TextField
+              label={t('accounts.newPassword')}
+              hint={t('accounts.passwordHint')}
+              type="text"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+          ) : (
+            <p>{t(`accounts.confirmBody.${pending.kind}`)}</p>
+          )}
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
+function CreateUserForm({ onDone }: { onDone: (created: UserSummary | null) => void }) {
+  const { t } = useTranslation();
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [role, setRole] = useState<Role>('foreman');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const create = useMutation({
+    mutationFn: (body: unknown) => apiSend<{ user: UserSummary }>('POST', '/users', body),
+    onSuccess: (result) => onDone(result.user),
+    onError: (err) => {
+      const code = errorCode(err);
+      setError(t(`accounts.errors.${code}`, { defaultValue: t('accounts.errors.unknown') }));
+    },
+  });
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    const parsed = createUserRequestSchema.safeParse({ name, phone, role, password });
+    if (!parsed.success) {
+      const field = parsed.error.issues[0]?.path[0];
+      setError(
+        t(`accounts.errors.field_${String(field)}`, { defaultValue: t('accounts.errors.unknown') }),
+      );
+      return;
+    }
+    create.mutate(parsed.data);
+  };
+
+  return (
+    <Card>
+      <form className="space-y-4" onSubmit={submit} noValidate>
+        <h2 className="text-xl font-bold">{t('accounts.add')}</h2>
+        <fieldset disabled={create.isPending} className="space-y-4">
+          <TextField
+            label={t('accounts.name')}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <TextField
+            label={t('accounts.phone')}
+            hint={t('login.phoneHint')}
+            inputMode="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+          <SelectField
+            label={t('accounts.role')}
+            value={role}
+            onChange={(e) => setRole(e.target.value as Role)}
+          >
+            {ASSIGNABLE.map((option) => (
+              <option key={option} value={option}>
+                {t(`roles.${option}`)}
+              </option>
+            ))}
+          </SelectField>
+          <TextField
+            label={t('accounts.tempPassword')}
+            hint={t('accounts.passwordHint')}
+            type="text"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </fieldset>
+        {error && <Alert>{error}</Alert>}
+        <Button type="submit" disabled={create.isPending}>
+          {t('accounts.create')}
+        </Button>
+        <Button variant="secondary" onClick={() => onDone(null)}>
+          {t('common.cancel')}
+        </Button>
+      </form>
+    </Card>
+  );
+}

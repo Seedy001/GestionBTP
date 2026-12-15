@@ -1,8 +1,19 @@
-import { formatDate, formatTime } from '@chantier/shared';
+import {
+  type Role,
+  ENTITY_DEFINITIONS,
+  canManageUsers,
+  canValidateAttendance,
+  formatDate,
+  formatTime,
+} from '@chantier/shared';
 import { TransportError } from '@chantier/sync-client';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  type LucideIcon,
   AlertTriangle,
+  Building2,
+  CalendarDays,
+  ChevronRight,
   Download,
   HardDrive,
   LogOut,
@@ -10,20 +21,18 @@ import {
   RotateCcw,
   Smartphone,
   Undo2,
+  UserCog,
+  Users,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import pkg from '../../../package.json';
 import { Button, Card, ConfirmDialog, PageTitle } from '../../components/ui';
 import { promptInstall, useInstallState } from '../../lib/install';
 import { formatMegabytes, requestPersistence, useStorageInfo } from '../../lib/storage';
 import { type TextScale, getTextScale, setTextScale, TEXT_SCALES } from '../../lib/textScale';
-import {
-  useOutboxCounts,
-  useSession,
-  useStalePending,
-  useSyncStatus,
-} from '../../sync/hooks';
+import { useOutboxCounts, useSession, useStalePending, useSyncStatus } from '../../sync/hooks';
 import { db, session, syncClient } from '../../sync/runtime';
 
 /** Export de secours de la file locale : partage (WhatsApp, e-mail) si possible, sinon téléchargement. */
@@ -183,9 +192,7 @@ function StoragePanel() {
       {info && (
         <div data-testid="storage-state">
           <p
-            className={`mt-2 text-base font-semibold ${
-              info.persisted ? 'text-ok' : 'text-danger'
-            }`}
+            className={`mt-2 text-base font-semibold ${info.persisted ? 'text-ok' : 'text-danger'}`}
           >
             {info.persisted === true
               ? t('storage.protected')
@@ -235,6 +242,53 @@ function StoragePanel() {
   );
 }
 
+interface ManagementLink {
+  to: string;
+  key: string;
+  icon: LucideIcon;
+  visible: (role: Role) => boolean;
+}
+
+/** Écrans de gestion, montrés selon le rôle. */
+const MANAGEMENT_LINKS: ManagementLink[] = [
+  {
+    to: '/ouvriers',
+    key: 'more.links.workers',
+    icon: Users,
+    visible: (role) => ENTITY_DEFINITIONS.worker.writeRoles.includes(role),
+  },
+  { to: '/comptes', key: 'more.links.accounts', icon: UserCog, visible: canManageUsers },
+  { to: '/entreprise', key: 'more.links.company', icon: Building2, visible: canManageUsers },
+  {
+    to: '/jours-feries',
+    key: 'more.links.holidays',
+    icon: CalendarDays,
+    visible: canValidateAttendance,
+  },
+];
+
+function ManagementPanel({ role }: { role: Role }) {
+  const { t } = useTranslation();
+  const links = MANAGEMENT_LINKS.filter((link) => link.visible(role));
+  if (links.length === 0) return null;
+  return (
+    <Card>
+      <h2 className="text-xl font-bold">{t('more.management')}</h2>
+      <ul className="mt-2 divide-y-2 divide-line">
+        {links.map(({ to, key, icon: Icon }) => (
+          <li key={to}>
+            <Link to={to} className="flex min-h-14 items-center gap-3 text-lg font-bold">
+              <Icon aria-hidden="true" className="size-6 shrink-0" strokeWidth={2.25} />
+              <span className="flex-1">{t(key)}</span>
+              <ChevronRight aria-hidden="true" className="size-6 text-muted" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 export function MorePage() {
   const { t } = useTranslation();
   const { user } = useSession();
@@ -256,6 +310,8 @@ export function MorePage() {
             </p>
           </Card>
         )}
+
+        {user && <ManagementPanel role={user.role} />}
 
         <SyncPanel />
 

@@ -1,12 +1,19 @@
 import { type AttendanceRow, type WorkerRow, formatDate, todayInDakar } from '@chantier/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AlertTriangle, ArrowLeft, CheckCheck, Lock, Users } from 'lucide-react';
-import { useRef } from 'react';
+import { AlertTriangle, ArrowLeft, CheckCheck, Lock, SlidersHorizontal, Users } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Button, EmptyState, PageTitle } from '../../components/ui';
+import { ExportButtons } from '../../components/ExportButtons';
+import { TextField } from '../../components/form';
+import { Button, Card, EmptyState, PageTitle } from '../../components/ui';
 import { useActiveProject } from '../../lib/activeProject';
 import { db, syncClient } from '../../sync/runtime';
+import { addDays, mondayOf } from '../validation/dates';
+import { AttendanceEditor } from './AttendanceEditor';
+
+/** Jours passés que l'on peut encore pointer ou corriger depuis le téléphone. */
+export const MAX_DAYS_BACK = 14;
 
 interface Line {
   worker: WorkerRow;
@@ -30,14 +37,19 @@ const PILL_STYLES = {
 } as const;
 
 /**
- * Pointage du jour — version de base (Phase 0), qui sert à valider le fonctionnement hors ligne.
+ * Pointage d'une journée (aujourd'hui par défaut, ou un jour récent à rattraper).
  * Un appui : présent. Un second appui : absent. « Tous présents » puis correction des exceptions.
+ * Le bouton « Détail » d'une ligne donne la demi-journée, le retard, les heures sup et de nuit.
  * Tout est écrit dans la base locale ; l'envoi au serveur se fait tout seul, plus tard.
  */
 export function AttendancePage() {
   const { t } = useTranslation();
   const { projects, active } = useActiveProject();
-  const today = todayInDakar();
+  const realToday = todayInDakar();
+  const [day, setDay] = useState(realToday);
+  // Le jour choisi reste dans la fenêtre autorisée (l'heure peut passer minuit écran ouvert).
+  const today = day > realToday ? realToday : day;
+  const [editing, setEditing] = useState<string | null>(null);
   const projectId = active?.id;
 
   // Les appuis sont traités un par un : deux appuis rapides ne créent jamais deux pointages.
@@ -133,8 +145,25 @@ export function AttendancePage() {
   return (
     <>
       {back}
-      <PageTitle aside={formatDate(today)}>{t('attendance.title')}</PageTitle>
+      <PageTitle aside={formatDate(today)}>
+        {today === realToday ? t('attendance.title') : t('attendance.titlePast')}
+      </PageTitle>
       <p className="-mt-2 mb-3 text-lg font-bold">{active!.name}</p>
+      <div className="mb-3">
+        <TextField
+          label={t('attendance.day')}
+          type="date"
+          value={today}
+          min={addDays(realToday, -MAX_DAYS_BACK)}
+          max={realToday}
+          onChange={(e) => {
+            const value = e.target.value;
+            if (value && value <= realToday && value >= addDays(realToday, -MAX_DAYS_BACK)) {
+              setDay(value);
+            }
+          }}
+        />
+      </div>
 
       <Button icon={CheckCheck} onClick={markAllPresent} disabled={remaining === 0}>
         {remaining === 0 ? t('attendance.allPresentDone') : t('attendance.allPresent')}
@@ -150,7 +179,7 @@ export function AttendancePage() {
           const status = attendance?.status ?? 'none';
           const locked = !!attendance?.validatedAt;
           return (
-            <li key={worker.id}>
+            <li key={worker.id} className="flex gap-2">
               <button
                 type="button"
                 onClick={() => toggle(worker.id)}
@@ -162,7 +191,7 @@ export function AttendancePage() {
                   trade: worker.trade ?? '',
                   status: t(`attendance.status.${status}`),
                 })}
-                className={`flex min-h-16 w-full items-center justify-between gap-3 rounded-xl border-2 px-4 py-2 text-left ${ROW_STYLES[status]}`}
+                className={`flex min-h-16 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border-2 px-4 py-2 text-left ${ROW_STYLES[status]}`}
               >
                 <span className="min-w-0">
                   <span className="block truncate text-lg font-bold">{worker.name}</span>
@@ -183,6 +212,14 @@ export function AttendancePage() {
                   >
                     {t(`attendance.status.${status}`)}
                   </span>
+                  {attendance && (attendance.overtimeHours ?? 0) > 0 && (
+                    <span className="text-xs font-bold text-ink-soft">
+                      {t('attendance.overtimeShort', {
+                        hours: attendance.overtimeHours,
+                        night: attendance.nightHours ?? 0,
+                      })}
+                    </span>
+                  )}
                   {locked && (
                     <span className="inline-flex items-center gap-1 text-xs font-bold text-ink-soft">
                       <Lock aria-hidden="true" className="size-3.5" strokeWidth={2.5} />
@@ -191,12 +228,49 @@ export function AttendancePage() {
                   )}
                 </span>
               </button>
+              <button
+                type="button"
+                onClick={() => setEditing(worker.id)}
+                disabled={locked}
+                aria-label={t('attendance.detailFor', { name: worker.name })}
+                className="flex w-16 shrink-0 flex-col items-center justify-center rounded-xl border-2 border-ink bg-paper text-xs font-bold disabled:border-line disabled:text-muted"
+              >
+                <SlidersHorizontal aria-hidden="true" className="size-6" strokeWidth={2.25} />
+                {t('attendance.detail')}
+              </button>
             </li>
           );
         })}
       </ul>
 
-      <p className="mt-4 text-sm text-muted">{t('attendance.phaseNote')}</p>
+      <Card className="mt-6">
+        <h2 className="mb-1 text-lg font-bold">{t('attendance.sheetTitle')}</h2>
+        <p className="mb-3 text-sm text-muted">
+          {t('attendance.sheetHelp', {
+            from: formatDate(mondayOf(today)),
+            to: formatDate(addDays(mondayOf(today), 6)),
+          })}
+        </p>
+        <ExportButtons
+          path={`/exports/attendance?projectId=${projectId}&from=${mondayOf(today)}&to=${addDays(mondayOf(today), 6)}`}
+          title={t('exports.sheetName', {
+            from: formatDate(mondayOf(today)),
+            to: formatDate(addDays(mondayOf(today), 6)),
+          })}
+        />
+      </Card>
+
+      {editing && (
+        <AttendanceEditor
+          key={`${editing}-${today}`}
+          worker={lines.find((l) => l.worker.id === editing)!.worker}
+          attendance={lines.find((l) => l.worker.id === editing)?.attendance}
+          projectId={projectId!}
+          date={today}
+          enqueue={enqueue}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </>
   );
 }

@@ -109,11 +109,18 @@ describe('authentification', () => {
 });
 
 describe('rôles et gestion des comptes', () => {
-  it('réserve la gestion des comptes au patron', async () => {
+  it('réserve la gestion des comptes au patron (le conducteur lit seulement la liste)', async () => {
     const foreman = await addUser(ctx, owner, 'foreman');
     const manager = await addUser(ctx, owner, 'manager');
+    await http(ctx).get('/users').set(bearer(foreman)).expect(403);
+    const seen = await http(ctx).get('/users').set(bearer(manager)).expect(200);
+    expect(seen.body.users).toHaveLength(3);
     for (const account of [foreman, manager]) {
-      await http(ctx).get('/users').set(bearer(account)).expect(403);
+      await http(ctx)
+        .patch(`/users/${foreman.userId}`)
+        .set(bearer(account))
+        .send({ role: 'owner' })
+        .expect(403);
       await http(ctx)
         .post('/users')
         .set(bearer(account))

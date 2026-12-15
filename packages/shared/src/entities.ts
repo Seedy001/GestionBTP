@@ -122,11 +122,15 @@ export const attendanceCreateSchema = z.strictObject({
   date: isoDate,
   status: z.enum(ATTENDANCE_STATUSES),
   overtimeHours: z.number().min(0).max(24).optional(),
+  /** Part des heures supplémentaires faite de nuit (pas plus que les heures supplémentaires). */
+  nightHours: z.number().min(0).max(24).optional(),
   lotId: id.nullable().optional(),
 });
-/** Un pointage se corrige (statut, heures sup, lot) mais ne change ni d'ouvrier, ni de chantier, ni de jour. */
+/** Un pointage se corrige (statut, heures sup, heures de nuit, lot) mais ne change ni d'ouvrier, ni de chantier, ni de jour. */
 export const attendancePatchSchema = atLeastOneField(
-  attendanceCreateSchema.pick({ status: true, overtimeHours: true, lotId: true }).partial(),
+  attendanceCreateSchema
+    .pick({ status: true, overtimeHours: true, nightHours: true, lotId: true })
+    .partial(),
 );
 
 // ---------------------------------------------------------------------------

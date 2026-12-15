@@ -3,7 +3,7 @@ import { PendingDataError, TransportError } from '@chantier/sync-client';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
 import { Eye, EyeOff, HardHat, LogIn } from 'lucide-react';
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
@@ -11,6 +11,11 @@ import { Button } from '../../components/ui';
 import { useSession } from '../../sync/hooks';
 import { session, syncClient } from '../../sync/runtime';
 import { ApiRequestError } from '../../sync/session';
+
+// Écran rarement utilisé : chargé seulement quand on en a besoin.
+const ForgotPassword = lazy(() =>
+  import('./ForgotPassword').then((m) => ({ default: m.ForgotPassword })),
+);
 
 const formSchema = z.object({
   phone: phoneSchema,
@@ -45,6 +50,7 @@ export function LoginPage() {
   const { t } = useTranslation();
   const { status } = useSession();
   const [showPassword, setShowPassword] = useState(false);
+  const [mode, setMode] = useState<'login' | 'forgot' | 'reset-done'>('login');
   const {
     register,
     handleSubmit,
@@ -84,77 +90,96 @@ export function LoginPage() {
         </p>
       )}
 
-      <form
-        onSubmit={handleSubmit((values) => login.mutate(values))}
-        noValidate
-        className="space-y-4"
-      >
-        <div>
-          <label htmlFor="phone" className="text-base font-bold">
-            {t('login.phone')}
-          </label>
-          <input
-            id="phone"
-            type="tel"
-            inputMode="tel"
-            autoComplete="username"
-            aria-describedby="phone-hint"
-            aria-invalid={!!errors.phone}
-            className={inputClass}
-            {...register('phone')}
-          />
-          <p id="phone-hint" className="mt-1 text-sm text-muted">
-            {fieldError(errors.phone?.message) ?? t('login.phoneHint')}
-          </p>
-        </div>
-
-        <div>
-          <label htmlFor="password" className="text-base font-bold">
-            {t('login.password')}
-          </label>
-          <div className="relative">
+      {mode === 'forgot' ? (
+        <Suspense fallback={null}>
+          <ForgotPassword onDone={() => setMode('reset-done')} onCancel={() => setMode('login')} />
+        </Suspense>
+      ) : (
+        <form
+          onSubmit={handleSubmit((values) => login.mutate(values))}
+          noValidate
+          className="space-y-4"
+        >
+          <div>
+            <label htmlFor="phone" className="text-base font-bold">
+              {t('login.phone')}
+            </label>
             <input
-              id="password"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="current-password"
-              aria-invalid={!!errors.password}
-              className={`${inputClass} pr-16`}
-              {...register('password')}
+              id="phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="username"
+              aria-describedby="phone-hint"
+              aria-invalid={!!errors.phone}
+              className={inputClass}
+              {...register('phone')}
             />
-            <button
-              type="button"
-              onClick={() => setShowPassword((v) => !v)}
-              aria-label={t(showPassword ? 'login.hidePassword' : 'login.showPassword')}
-              aria-pressed={showPassword}
-              className="absolute top-1 right-0 flex size-14 items-center justify-center text-ink-soft"
-            >
-              {showPassword ? (
-                <EyeOff aria-hidden="true" className="size-6" />
-              ) : (
-                <Eye aria-hidden="true" className="size-6" />
-              )}
-            </button>
+            <p id="phone-hint" className="mt-1 text-sm text-muted">
+              {fieldError(errors.phone?.message) ?? t('login.phoneHint')}
+            </p>
           </div>
-          {errors.password && (
-            <p className="mt-1 text-sm font-semibold text-danger">
-              {fieldError(errors.password.message)}
+
+          <div>
+            <label htmlFor="password" className="text-base font-bold">
+              {t('login.password')}
+            </label>
+            <div className="relative">
+              <input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                aria-invalid={!!errors.password}
+                className={`${inputClass} pr-16`}
+                {...register('password')}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={t(showPassword ? 'login.hidePassword' : 'login.showPassword')}
+                aria-pressed={showPassword}
+                className="absolute top-1 right-0 flex size-14 items-center justify-center text-ink-soft"
+              >
+                {showPassword ? (
+                  <EyeOff aria-hidden="true" className="size-6" />
+                ) : (
+                  <Eye aria-hidden="true" className="size-6" />
+                )}
+              </button>
+            </div>
+            {errors.password && (
+              <p className="mt-1 text-sm font-semibold text-danger">
+                {fieldError(errors.password.message)}
+              </p>
+            )}
+          </div>
+
+          {failure && (
+            <p
+              role="alert"
+              className="rounded-xl bg-danger-soft p-4 text-base font-semibold text-danger"
+            >
+              {failure}
             </p>
           )}
-        </div>
 
-        {failure && (
-          <p
-            role="alert"
-            className="rounded-xl bg-danger-soft p-4 text-base font-semibold text-danger"
+          {mode === 'reset-done' && (
+            <p role="status" className="rounded-xl bg-ok-soft p-4 text-base font-semibold">
+              {t('forgot.done')}
+            </p>
+          )}
+
+          <Button type="submit" icon={LogIn} disabled={login.isPending}>
+            {login.isPending ? t('login.submitting') : t('login.submit')}
+          </Button>
+          <button
+            type="button"
+            onClick={() => setMode('forgot')}
+            className="block min-h-12 w-full text-center text-base font-bold text-ink-soft underline"
           >
-            {failure}
-          </p>
-        )}
-
-        <Button type="submit" icon={LogIn} disabled={login.isPending}>
-          {login.isPending ? t('login.submitting') : t('login.submit')}
-        </Button>
-      </form>
+            {t('login.forgot')}
+          </button>
+        </form>
+      )}
     </main>
   );
 }

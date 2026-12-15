@@ -13,6 +13,7 @@ import supertest from 'supertest';
 import { buildApp } from '../src/app';
 import { type PrismaClient, createPrisma } from '../src/db';
 import { type Env, loadEnv } from '../src/env';
+import type { OtpSender } from '../src/lib/otp';
 
 export interface TestContext {
   app: FastifyInstance;
@@ -21,11 +22,16 @@ export interface TestContext {
 }
 
 export async function createTestApp(
-  options: { loginRateLimit?: number } = {},
+  options: { loginRateLimit?: number; otpSender?: OtpSender } = {},
 ): Promise<TestContext> {
   const env = loadEnv();
   const prisma = createPrisma(env.DATABASE_URL);
-  const app = await buildApp({ env, prisma, loginRateLimit: options.loginRateLimit ?? 100_000 });
+  const app = await buildApp({
+    env,
+    prisma,
+    loginRateLimit: options.loginRateLimit ?? 100_000,
+    otpSender: options.otpSender,
+  });
   await app.ready();
   return { app, prisma, env };
 }

@@ -8,18 +8,18 @@ ticket, ce fichier donne l'ordre et la raison de cet ordre.
 Règle générale : **on corrige ce qui existe avant d'ajouter des fonctions**, et on règle les
 données personnelles avant la première mise en production.
 
-| Étape | Contenu                                                      | Ticket | Ancienne phase |
-| ----- | ------------------------------------------------------------ | ------ | -------------- |
-| 0     | Fondations (faite)                                           | #1     | Phase 0        |
-| 1     | Corriger les fondations                                      | #8     | nouveau        |
-| 2     | Écrans, paie conforme, mot de passe oublié, premiers exports | #2     | Phase 1        |
-| 3     | Données personnelles, sécurité et hébergement                | #6     | Phase 6        |
-| 4     | Mise en service pilote : exploitation et sauvegardes         | #7     | Avant la prod  |
-| 5     | Photos, réserves et planning                                 | #3     | Phase 2        |
-| 6     | Stock et livraisons                                          | #4     | Phase 3        |
-| 7     | Bordereau, situations, avenants, factures conformes          | #5     | Phases 4 et 5  |
-| 8     | Paie déclarable et paiement par Wave                         | #9     | nouveau        |
-| 9     | Plus tard                                                    | #10    | nouveau        |
+| Étape | Contenu                                                     | Ticket | Ancienne phase |
+| ----- | ----------------------------------------------------------- | ------ | -------------- |
+| 0     | Fondations (faite)                                          | #1     | Phase 0        |
+| 1     | Corriger les fondations (faite)                             | #8     | nouveau        |
+| 2     | Écrans, paie conforme, mot de passe oublié, exports (faite) | #2     | Phase 1        |
+| 3     | Données personnelles, sécurité et hébergement               | #6     | Phase 6        |
+| 4     | Mise en service pilote : exploitation et sauvegardes        | #7     | Avant la prod  |
+| 5     | Photos, réserves et planning                                | #3     | Phase 2        |
+| 6     | Stock et livraisons                                         | #4     | Phase 3        |
+| 7     | Bordereau, situations, avenants, factures conformes         | #5     | Phases 4 et 5  |
+| 8     | Paie déclarable et paiement par Wave                        | #9     | nouveau        |
+| 9     | Plus tard                                                   | #10    | nouveau        |
 
 La décision sur l'hébergement et la démarche auprès de la CDP (étape 3) ne demandent pas de
 code : elles peuvent démarrer tout de suite, en parallèle des étapes 1 et 2.
@@ -49,6 +49,10 @@ fait sur le mauvais chantier, effacé par le navigateur ou jamais validé fausse
 - Premiers exports : feuille de pointage et état de paie en PDF et Excel, partage WhatsApp.
 
 **Pourquoi ensuite :** c'est ce qui rend l'application utilisable au quotidien.
+
+**Fait :** taux par défaut et sources dans [ASSUMPTIONS.md](ASSUMPTIONS.md) (n° 9, 10 et 30 à
+47), tous modifiables par le patron. Restent à décider hors code : la validation des taux par
+le comptable ou l'inspection du travail, et le choix d'un fournisseur SMS ou WhatsApp.
 
 ## Étape 3 · Données personnelles, sécurité et hébergement (#6)
 

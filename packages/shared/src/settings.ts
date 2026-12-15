@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_PAYROLL_RULES, payrollRulesSchema } from './payroll';
 
 /**
  * Paramètres d'une entreprise.
@@ -14,14 +15,14 @@ export const companySettingsSchema = z.object({
   retentionRate: z.number().min(0).max(100),
   /** Avance de démarrage, en % du marché. */
   advanceRate: z.number().min(0).max(100),
-  /** Coefficient appliqué au taux horaire pour les heures supplémentaires (1,15 = +15 %). */
-  overtimeMultiplier: z.number().min(1).max(5),
   /** Nombre d'heures d'une journée de travail (sert à déduire le taux horaire du taux journalier). */
   hoursPerDay: z.number().min(1).max(24),
   /** Durée d'une période de paie, en jours (7 = hebdomadaire, 14 ou 15 = quinzaine). */
   payPeriodDays: z.number().int().min(1).max(31),
   /** Écart (en points de %) entre budget consommé et avancement qui déclenche une alerte. */
   budgetAlertThreshold: z.number().min(0).max(100),
+  /** Grille de paie : seuil de la semaine, tranches d'heures sup, nuit, dimanche, férié, retard, SMIG. */
+  payroll: payrollRulesSchema,
 });
 
 export type CompanySettings = z.infer<typeof companySettingsSchema>;
@@ -31,8 +32,8 @@ export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   vatRate: 18,
   retentionRate: 5,
   advanceRate: 0,
-  overtimeMultiplier: 1.15,
   hoursPerDay: 8,
   payPeriodDays: 7,
   budgetAlertThreshold: 10,
+  payroll: DEFAULT_PAYROLL_RULES,
 };
