@@ -13,7 +13,6 @@ env:
   DATABASE_URL: postgresql://chantier:chantier@localhost:5432/chantierfacile
   TEST_DATABASE_URL: postgresql://chantier:chantier@localhost:5432/chantierfacile_test
   JWT_SECRET: ci-only-secret-0123456789-abcdefghijklmnop
-  FIELD_ENCRYPTION_KEY: BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=
   ALLOW_REGISTRATION: 'true'
 
 jobs:

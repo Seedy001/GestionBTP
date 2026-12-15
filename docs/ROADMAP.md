@@ -75,6 +75,8 @@ code : le comptable valide les taux dans les réglages, et un fournisseur SMS ou
   notamment pour le numéro de pièce d'identité.
 - Code : numéro de pièce seulement si utile, information et consentement des ouvriers, export
   et suppression des données d'une personne, conservation, jetons en cookie `httpOnly` et CSP.
+  Code fait sur la branche `etape-3-donnees-perso` (voir
+  [DONNEES-PERSONNELLES.md](DONNEES-PERSONNELLES.md)) ; reste la partie liée à l'hébergeur.
 
 **Pourquoi avant la production :** loi 2008-12, amendes de 1 à 100 millions de FCFA, et le
 choix de l'hébergeur change les démarches.

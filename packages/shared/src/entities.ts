@@ -97,6 +97,11 @@ export const workerCreateSchema = z.strictObject({
   payType: z.enum(PAY_TYPES).optional(),
   /** Taux journalier en FCFA. Masqué au chef de chantier. */
   dailyRate: money.optional(),
+  /**
+   * Jour où l'ouvrier a reçu la note d'information sur ses données personnelles (lue à voix
+   * haute ou remise), loi 2008-12. `null` : pas encore informé.
+   */
+  informedAt: isoDate.nullable().optional(),
 });
 export const workerPatchSchema = atLeastOneField(workerCreateSchema.partial());
 

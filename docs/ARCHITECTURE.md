@@ -102,13 +102,19 @@ le nouveau curseur sont enregistrés dans la même transaction.
 - **Mots de passe** : argon2id. Réponse identique pour un numéro inconnu et un mauvais mot de passe.
 - **Sessions** : jeton d'accès JWT de 15 min + jeton de rafraîchissement de 30 jours dont seule
   l'empreinte SHA-256 est stockée. Le jeton d'accès porte l'identifiant de sa session, relue à
-  chaque requête : fermer une session à distance coupe l'accès immédiatement.
+  chaque requête : fermer une session à distance coupe l'accès immédiatement. Le jeton de
+  rafraîchissement voyage dans un cookie `httpOnly`, `SameSite=Strict` (`Secure` en
+  production), jamais dans le corps des réponses ; le jeton d'accès reste en mémoire. Une
+  faille XSS ne peut donc pas emporter la session.
+- **CSP** : l'application interdit les scripts en ligne et ceux d'autres sites (balise posée au
+  build, `apps/web/csp.ts`) ; l'API répond avec `default-src 'none'; frame-ancestors 'none'`.
 - **Rôles** : vérifiés côté serveur sur chaque route et chaque mutation.
 - **Isolation entre entreprises** : `company_id` vient toujours du compte authentifié, jamais de
   la requête. Chaque référence (chantier, ouvrier, lot) est vérifiée dans la même entreprise.
 - **Montants** : le serveur retire les champs monétaires des données envoyées au chef de
   chantier ; ils n'existent pas sur son téléphone. La sérialisation fonctionne par liste blanche.
-- **Champs sensibles** : chiffrement AES-256-GCM (numéro de pièce), jamais synchronisé.
+- **Pas de numéro de pièce d'identité** : l'application ne le demande ni ne le garde
+  (décision du 14 décembre 2026, voir [DONNEES-PERSONNELLES.md](DONNEES-PERSONNELLES.md)).
 - **Divers** : limitation de débit (plus stricte sur la connexion), en-têtes Helmet, CORS
   restreint, en-têtes d'authentification masqués dans les logs, refus de démarrer en production
   avec les secrets d'exemple.
@@ -121,8 +127,7 @@ PostgreSQL contient toutes les données métier ; le stockage S3 contiendra les 
   archivage continu des journaux (WAL) si l'hébergeur le propose. Tester une restauration
   chaque trimestre.
 - Photos : activer le versionnage du bucket.
-- Les secrets (`JWT_SECRET`, `FIELD_ENCRYPTION_KEY`) se sauvegardent à part : sans la clé de
-  chiffrement, les numéros de pièce sont irrécupérables.
+- Le secret `JWT_SECRET` se sauvegarde à part, hors de la base.
 
 ## Tests
 

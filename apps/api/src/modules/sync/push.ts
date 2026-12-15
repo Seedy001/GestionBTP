@@ -289,7 +289,7 @@ async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<Mut
   return applied(m, deleted);
 }
 
-function registryEntry(ctx: SyncContext, m: Mutation, result: MutationResult) {
+function registryEntry(ctx: SyncContext, m: Mutation, result: MutationResult, erased = false) {
   return {
     id: m.mutationId,
     companyId: ctx.companyId,
@@ -298,7 +298,10 @@ function registryEntry(ctx: SyncContext, m: Mutation, result: MutationResult) {
     entity: m.entity,
     entityId: m.entityId,
     op: m.op,
-    payload: { data: m.payload, baseSeq: m.baseSeq } as Prisma.InputJsonObject,
+    // Ouvrier effacé (données personnelles) : on ne garde pas la saisie tardive d'un téléphone.
+    payload: (erased
+      ? { erased: true }
+      : { data: m.payload, baseSeq: m.baseSeq }) as Prisma.InputJsonObject,
     clientTimestamp: new Date(m.clientTimestamp),
     status: result.status,
     result: result as Prisma.InputJsonObject,
@@ -349,7 +352,10 @@ export async function processMutation(
         if (prior) return replay(ctx, m, prior);
 
         const result = await applyMutation(tx, ctx, m);
-        await tx.syncMutation.create({ data: registryEntry(ctx, m, result) });
+        const erased =
+          m.entity === 'worker' &&
+          (await tx.worker.count({ where: { id: m.entityId, anonymizedAt: { not: null } } })) > 0;
+        await tx.syncMutation.create({ data: registryEntry(ctx, m, result, erased) });
         return result;
       },
       { timeout: 15_000, maxWait: 15_000 },

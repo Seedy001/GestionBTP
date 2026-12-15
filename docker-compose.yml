@@ -39,7 +39,6 @@ services:
     environment:
       DATABASE_URL: postgresql://chantier:chantier@postgres:5432/chantierfacile
       JWT_SECRET: ${JWT_SECRET:-change-me-change-me-change-me-change-me}
-      FIELD_ENCRYPTION_KEY: ${FIELD_ENCRYPTION_KEY:-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:4173}
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
       NODE_ENV: development

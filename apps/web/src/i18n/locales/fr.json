@@ -567,5 +567,100 @@
       "validation": "Vérifiez les dates (31 jours au plus).",
       "unknown": "Document impossible à préparer pour le moment. Réessayez."
     }
+  },
+  "privacy": {
+    "title": "Vos données personnelles",
+    "workerTitle": "Note d'information pour les ouvriers",
+    "intro": "{{company}} utilise ChantierFacile pour gérer ses chantiers. Voici ce que l'application garde sur vous, pourquoi, et vos droits (loi sénégalaise n° 2008-12 sur la protection des données personnelles).",
+    "workerIntro": "À lire à l'ouvrier ou à lui remettre à son arrivée sur le chantier. {{company}} utilise ChantierFacile pour gérer ses chantiers.",
+    "account": {
+      "who": {
+        "title": "Qui est responsable",
+        "body": "{{company}}, votre employeur. Pour toute question ou demande sur vos données, adressez-vous au patron de l'entreprise."
+      },
+      "what": {
+        "title": "Ce qui est gardé",
+        "body": "Votre nom, votre numéro de téléphone (il sert à vous connecter), votre rôle, les chantiers où vous êtes affecté, vos saisies (pointages, validations) avec leur date, et les téléphones utilisés pour vous connecter. L'application ne demande jamais votre numéro de pièce d'identité."
+      },
+      "why": {
+        "title": "Pourquoi",
+        "body": "Pour tenir les chantiers : savoir qui fait quoi, garder la trace des pointages et préparer les documents remis au comptable."
+      },
+      "access": {
+        "title": "Qui les voit",
+        "body": "Les responsables de l'entreprise selon leur rôle (patron, conducteur de travaux, comptable). Les montants ne sont jamais montrés au chef de chantier. Rien n'est vendu ni transmis à d'autres entreprises."
+      },
+      "duration": {
+        "title": "Combien de temps",
+        "body": "Tant que vous travaillez avec l'entreprise, puis le temps prévu par la loi pour les documents de travail et de paie. Les sessions de connexion fermées sont supprimées après 90 jours."
+      },
+      "hosting": {
+        "title": "Où elles sont gardées",
+        "body": "Sur un serveur choisi par l'entreprise. Son nom et son pays seront précisés ici avant la mise en service."
+      },
+      "rights": {
+        "title": "Vos droits",
+        "body": "Vous pouvez demander à voir vos données (bouton « Télécharger mes données » dans « Plus »), les faire corriger ou les faire effacer, et vous opposer à leur utilisation pour un motif légitime. Si votre demande n'est pas traitée, vous pouvez saisir la Commission de protection des données personnelles (CDP)."
+      }
+    },
+    "worker": {
+      "who": {
+        "title": "Qui est responsable",
+        "body": "{{company}}, votre employeur. Pour toute question sur vos données, parlez-en au chef de chantier ou au patron."
+      },
+      "what": {
+        "title": "Ce qui est gardé",
+        "body": "Votre nom, votre téléphone si vous le donnez, votre poste, votre mode de paie et votre taux, et vos pointages (présence, heures supplémentaires, retards). Pas de numéro de pièce d'identité."
+      },
+      "why": {
+        "title": "Pourquoi",
+        "body": "Pour tenir le pointage du chantier et préparer les heures et l'état de paie remis au comptable."
+      },
+      "access": {
+        "title": "Qui les voit",
+        "body": "Le chef de chantier voit votre nom et vos pointages, jamais votre taux ni votre paie. Le patron, le conducteur de travaux et le comptable voient le reste. Rien n'est transmis à d'autres entreprises."
+      },
+      "duration": {
+        "title": "Combien de temps",
+        "body": "Tant que vous travaillez avec l'entreprise, puis le temps prévu par la loi pour les documents de travail et de paie."
+      },
+      "hosting": {
+        "title": "Où elles sont gardées",
+        "body": "Sur un serveur choisi par l'entreprise. Son nom et son pays seront précisés ici avant la mise en service."
+      },
+      "rights": {
+        "title": "Vos droits",
+        "body": "Vous pouvez demander à voir vos données, les faire corriger ou les faire effacer. L'entreprise garde alors seulement les pointages déjà validés et les paies, sans votre nom. Vous pouvez aussi saisir la Commission de protection des données personnelles (CDP)."
+      }
+    },
+    "accept": "J'ai lu",
+    "later": "Lire plus tard",
+    "acceptError": "La lecture n'a pas pu être enregistrée. Vérifiez le réseau et réessayez.",
+    "panelTitle": "Mes données",
+    "readNotice": "Lire la note sur mes données",
+    "workerNotice": "Note d'information pour les ouvriers",
+    "downloadMine": "Télécharger mes données",
+    "downloaded": "Fichier « {{name}} » téléchargé.",
+    "exportError": "Le fichier n'a pas pu être préparé. Vérifiez le réseau et réessayez.",
+    "offline": "Disponible avec du réseau.",
+    "informed": "L'ouvrier a été informé de l'utilisation de ses données (note lue ou remise)",
+    "informedOn": "Informé le {{date}}",
+    "notInformed": "Pas encore informé",
+    "workerSection": "Données personnelles",
+    "exportWorker": "Exporter ses données",
+    "eraseWorker": "Effacer ses données",
+    "eraseWorkerTitle": "Effacer les données de {{name}} ?",
+    "eraseWorkerBody": "Son nom et son téléphone seront effacés partout, y compris sur les téléphones, et il disparaîtra des listes. Les pointages validés et les paies restent, sans son nom. Impossible de revenir en arrière.",
+    "eraseAccount": "Effacer ses données",
+    "exportAccount": "Exporter ses données",
+    "eraseAccountTitle": "Effacer le compte de {{name}} ?",
+    "eraseAccountBody": "Le compte est fermé sur tous ses téléphones, son nom et son numéro sont effacés, et le numéro pourra servir à un nouveau compte. Ses saisies restent, sans son nom. Impossible de revenir en arrière.",
+    "erased": "Données effacées.",
+    "errors": {
+      "open_attendance": "Cet ouvrier a encore des pointages non validés. Validez-les ou supprimez-les d'abord.",
+      "cannot_erase_self": "Le patron ne peut pas effacer son propre compte.",
+      "offline": "Pas de réseau. Réessayez plus tard.",
+      "unknown": "L'effacement a échoué. Réessayez."
+    }
   }
 }

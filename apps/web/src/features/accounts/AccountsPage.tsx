@@ -1,6 +1,15 @@
 import { type Role, type UserSummary, ROLES, createUserRequestSchema } from '@chantier/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, KeyRound, LogOut, Plus, UserCheck, UserX } from 'lucide-react';
+import {
+  ArrowLeft,
+  Download,
+  Eraser,
+  KeyRound,
+  LogOut,
+  Plus,
+  UserCheck,
+  UserX,
+} from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -8,6 +17,7 @@ import { Alert, SelectField, TextField } from '../../components/form';
 import { Button, Card, ConfirmDialog, PageTitle } from '../../components/ui';
 import { apiGet, apiSend, errorCode } from '../../lib/api';
 import { useOnline, useSession } from '../../sync/hooks';
+import { downloadPersonalData } from '../privacy/privacyApi';
 
 /** Rôles proposés à la création d'un compte (le client « viewer » arrivera avec ses rapports, Phase 6). */
 const ASSIGNABLE: Role[] = ROLES.filter((role) => role !== 'viewer');
@@ -15,7 +25,8 @@ const ASSIGNABLE: Role[] = ROLES.filter((role) => role !== 'viewer');
 type PendingAction =
   | { kind: 'toggle'; user: UserSummary }
   | { kind: 'revoke'; user: UserSummary }
-  | { kind: 'password'; user: UserSummary };
+  | { kind: 'password'; user: UserSummary }
+  | { kind: 'erase'; user: UserSummary };
 
 /** Comptes de l'entreprise : réservé au patron, en ligne uniquement. */
 export function AccountsPage() {
@@ -57,6 +68,34 @@ export function AccountsPage() {
     onError: (error) => setMessage({ tone: 'danger', text: errorText(error) }),
   });
 
+  const erase = useMutation({
+    mutationFn: (id: string) => apiSend('POST', `/privacy/users/${id}/erase`),
+    onSuccess: () => {
+      setMessage({ tone: 'ok', text: t('privacy.erased') });
+      void queryClient.invalidateQueries({ queryKey: ['users'] });
+    },
+    onError: (error) => {
+      const code = errorCode(error);
+      setMessage({
+        tone: 'danger',
+        text: t(`privacy.errors.${code}`, { defaultValue: t('privacy.errors.unknown') }),
+      });
+    },
+  });
+
+  const exportAccount = async (account: UserSummary) => {
+    setMessage(null);
+    try {
+      const name = await downloadPersonalData(
+        `/privacy/users/${account.id}/export`,
+        'donnees-compte.json',
+      );
+      setMessage({ tone: 'ok', text: t('privacy.downloaded', { name }) });
+    } catch {
+      setMessage({ tone: 'danger', text: t('privacy.exportError') });
+    }
+  };
+
   const confirm = () => {
     if (!pending) return;
     const { kind, user } = pending;
@@ -64,6 +103,7 @@ export function AccountsPage() {
     setMessage(null);
     if (kind === 'toggle') update.mutate({ id: user.id, body: { active: !user.active } });
     if (kind === 'revoke') revoke.mutate(user.id);
+    if (kind === 'erase') erase.mutate(user.id);
     if (kind === 'password') {
       update.mutate({ id: user.id, body: { password: newPassword } });
       setNewPassword('');
@@ -140,6 +180,13 @@ export function AccountsPage() {
                       >
                         {t('accounts.setPassword')}
                       </Button>
+                      <Button
+                        variant="secondary"
+                        icon={Download}
+                        onClick={() => void exportAccount(account)}
+                      >
+                        {t('privacy.exportAccount')}
+                      </Button>
                       {!isMe && (
                         <>
                           <Button
@@ -156,6 +203,13 @@ export function AccountsPage() {
                           >
                             {account.active ? t('accounts.deactivate') : t('accounts.activate')}
                           </Button>
+                          <Button
+                            variant="secondary"
+                            icon={Eraser}
+                            onClick={() => setPending({ kind: 'erase', user: account })}
+                          >
+                            {t('privacy.eraseAccount')}
+                          </Button>
                         </>
                       )}
                     </div>
@@ -167,7 +221,19 @@ export function AccountsPage() {
         </div>
       )}
 
-      {pending && (
+      {pending?.kind === 'erase' && (
+        <ConfirmDialog
+          title={t('privacy.eraseAccountTitle', { name: pending.user.name })}
+          confirmLabel={t('privacy.eraseAccount')}
+          cancelLabel={t('common.cancel')}
+          onConfirm={confirm}
+          onCancel={() => setPending(null)}
+        >
+          <p>{t('privacy.eraseAccountBody')}</p>
+        </ConfirmDialog>
+      )}
+
+      {pending && pending.kind !== 'erase' && (
         <ConfirmDialog
           title={t(
             `accounts.confirm.${pending.kind}${pending.kind === 'toggle' && !pending.user.active ? 'On' : ''}`,

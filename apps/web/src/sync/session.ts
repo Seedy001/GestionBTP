@@ -22,10 +22,12 @@ export interface SessionState {
   company: SessionCompany | null;
 }
 
-interface StoredSession extends SessionState {
-  accessToken: string | null;
-  refreshToken: string | null;
-}
+/**
+ * Seul l'état de la session est gardé dans le téléphone. Le jeton de rafraîchissement vit dans
+ * un cookie httpOnly que le JavaScript ne peut pas lire ; le jeton d'accès (15 minutes) reste en
+ * mémoire et se renouvelle au besoin. Une faille XSS ne peut donc pas emporter la session.
+ */
+type StoredSession = SessionState;
 
 /** Erreur renvoyée par l'API, avec son code stable (traduit par l'interface). */
 export class ApiRequestError extends Error {
@@ -42,16 +44,29 @@ const EMPTY: StoredSession = {
   status: 'anonymous',
   user: null,
   company: null,
-  accessToken: null,
-  refreshToken: null,
 };
 
-function load(): StoredSession {
+interface Loaded {
+  stored: StoredSession;
+  /** Jeton gardé en clair par une version précédente : envoyé une fois, puis oublié. */
+  legacyRefreshToken: string | null;
+}
+
+function load(): Loaded {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...EMPTY, ...(JSON.parse(raw) as Partial<StoredSession>) } : EMPTY;
+    if (!raw) return { stored: EMPTY, legacyRefreshToken: null };
+    const parsed = JSON.parse(raw) as Partial<StoredSession> & {
+      accessToken?: unknown;
+      refreshToken?: unknown;
+    };
+    const { status, user, company, refreshToken } = { ...EMPTY, ...parsed };
+    return {
+      stored: { status, user, company },
+      legacyRefreshToken: typeof refreshToken === 'string' ? refreshToken : null,
+    };
   } catch {
-    return EMPTY;
+    return { stored: EMPTY, legacyRefreshToken: null };
   }
 }
 
@@ -62,8 +77,12 @@ function load(): StoredSession {
  * par le serveur, au moment où le réseau revient.
  */
 export class SessionStore {
-  private stored: StoredSession = load();
+  private readonly loaded = load();
+  private stored: StoredSession = this.loaded.stored;
   private state: SessionState = this.publicState();
+  /** Jeton d'accès : en mémoire seulement. */
+  private accessToken: string | null = null;
+  private legacyRefreshToken: string | null = this.loaded.legacyRefreshToken;
   private readonly listeners = new Set<() => void>();
   private refreshing: Promise<boolean> | null = null;
 
@@ -91,13 +110,8 @@ export class SessionStore {
   }
 
   private adopt(auth: AuthResponse): void {
-    this.save({
-      status: 'authenticated',
-      user: auth.user,
-      company: auth.company,
-      accessToken: auth.accessToken,
-      refreshToken: auth.refreshToken,
-    });
+    this.accessToken = auth.accessToken;
+    this.save({ status: 'authenticated', user: auth.user, company: auth.company });
   }
 
   /** Appel HTTP brut. Une panne réseau devient une TransportError('network'). */
@@ -105,6 +119,8 @@ export class SessionStore {
     try {
       return await fetch(`${API_URL}${path}`, {
         ...init,
+        // Le cookie de session accompagne la requête (même origine, ou API sur le même site en dév.).
+        credentials: 'include',
         headers: {
           ...(init.body ? { 'Content-Type': 'application/json' } : {}),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -143,17 +159,20 @@ export class SessionStore {
   }
 
   /** Ferme une session côté serveur sans toucher à l'état local (connexion abandonnée). */
-  async discard(auth: AuthResponse): Promise<void> {
-    await this.raw('/auth/logout', {
-      method: 'POST',
-      body: JSON.stringify({ refreshToken: auth.refreshToken }),
-    }).catch(() => undefined);
+  async discard(_auth: AuthResponse): Promise<void> {
+    await this.raw('/auth/logout', { method: 'POST' }).catch(() => undefined);
   }
 
   /** Met à jour l'entreprise de la session (après un changement de ses paramètres). */
   updateCompany(company: SessionCompany): void {
     if (this.stored.status !== 'authenticated') return;
     this.save({ ...this.stored, company });
+  }
+
+  /** Met à jour l'utilisateur de la session (par exemple après la lecture de la note sur les données). */
+  updateUser(user: SessionUser): void {
+    if (this.stored.status !== 'authenticated') return;
+    this.save({ ...this.stored, user });
   }
 
   /** Mot de passe oublié : demande un code à usage unique par SMS ou WhatsApp. */
@@ -180,19 +199,21 @@ export class SessionStore {
 
   /** Déconnexion volontaire. Les données locales et la file d'attente sont conservées. */
   async logout(): Promise<void> {
-    const { refreshToken } = this.stored;
+    const legacy = this.legacyRefreshToken;
+    this.accessToken = null;
+    this.legacyRefreshToken = null;
     this.save({ ...EMPTY });
-    if (refreshToken) {
-      // Au mieux : hors ligne, la session serveur expirera d'elle-même.
-      await this.raw('/auth/logout', {
-        method: 'POST',
-        body: JSON.stringify({ refreshToken }),
-      }).catch(() => undefined);
-    }
+    // Au mieux : hors ligne, la session serveur expirera d'elle-même.
+    await this.raw('/auth/logout', {
+      method: 'POST',
+      ...(legacy ? { body: JSON.stringify({ refreshToken: legacy }) } : {}),
+    }).catch(() => undefined);
   }
 
   private expire(): void {
-    this.save({ ...this.stored, status: 'expired', accessToken: null, refreshToken: null });
+    this.accessToken = null;
+    this.legacyRefreshToken = null;
+    this.save({ ...this.stored, status: 'expired' });
   }
 
   /**
@@ -202,17 +223,18 @@ export class SessionStore {
    */
   private refresh(deviceId: string): Promise<boolean> {
     this.refreshing ??= (async () => {
-      const { refreshToken } = this.stored;
-      if (!refreshToken) return false;
+      const legacy = this.legacyRefreshToken;
       const response = await this.raw('/auth/refresh', {
         method: 'POST',
-        body: JSON.stringify({ refreshToken, deviceId }),
+        body: JSON.stringify({ deviceId, ...(legacy ? { refreshToken: legacy } : {}) }),
       });
       if (response.status === 401) {
         this.expire();
         return false;
       }
       if (!response.ok) throw new TransportError('server', `refresh ${response.status}`);
+      // Le serveur a reposé le cookie : l'ancien jeton gardé en clair n'est plus utile.
+      this.legacyRefreshToken = null;
       this.adopt(authResponseSchema.parse(await response.json()));
       return true;
     })().finally(() => {
@@ -228,10 +250,13 @@ export class SessionStore {
   async fetch(path: string, init: RequestInit, deviceId: string): Promise<Response> {
     if (this.stored.status !== 'authenticated') throw new TransportError('auth');
 
-    let response = await this.raw(path, init, this.stored.accessToken);
+    // Après un redémarrage, le jeton d'accès n'est plus en mémoire : on le redemande d'abord.
+    if (!this.accessToken && !(await this.refresh(deviceId))) throw new TransportError('auth');
+
+    let response = await this.raw(path, init, this.accessToken);
     if (response.status === 401) {
       if (!(await this.refresh(deviceId))) throw new TransportError('auth');
-      response = await this.raw(path, init, this.stored.accessToken);
+      response = await this.raw(path, init, this.accessToken);
       if (response.status === 401) {
         this.expire();
         throw new TransportError('auth');

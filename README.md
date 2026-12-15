@@ -80,7 +80,7 @@ Pour Playwright, la première fois : `pnpm --filter @chantier/web exec playwrigh
 ## Variables d'environnement
 
 Toutes sont décrites dans [.env.example](.env.example). En production, définir au minimum
-`DATABASE_URL`, `JWT_SECRET`, `FIELD_ENCRYPTION_KEY`, `CORS_ORIGINS`, `NODE_ENV=production`,
+`DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGINS`, `NODE_ENV=production`,
 `ALLOW_REGISTRATION=false` et `OTP_PROVIDER=disabled` (tant qu'aucun fournisseur SMS ou
 WhatsApp n'est branché). L'API refuse de démarrer en production avec les secrets d'exemple ou
 avec `OTP_PROVIDER=console`.

@@ -34,6 +34,7 @@ import { formatMegabytes, requestPersistence, useStorageInfo } from '../../lib/s
 import { type TextScale, getTextScale, setTextScale, TEXT_SCALES } from '../../lib/textScale';
 import { useOutboxCounts, useSession, useStalePending, useSyncStatus } from '../../sync/hooks';
 import { db, session, syncClient } from '../../sync/runtime';
+import { MyDataPanel } from '../privacy/MyDataPanel';
 
 /** Export de secours de la file locale : partage (WhatsApp, e-mail) si possible, sinon téléchargement. */
 async function exportOutbox(fileName: string): Promise<void> {
@@ -316,6 +317,8 @@ export function MorePage() {
         <SyncPanel />
 
         <StoragePanel />
+
+        <MyDataPanel />
 
         <Card>
           <fieldset>

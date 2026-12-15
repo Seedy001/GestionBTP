@@ -93,6 +93,11 @@ export function WorkersPage() {
                       {t('workers.belowSmigShort')}
                     </p>
                   )}
+                  {!worker.informedAt && (
+                    <p className="mt-1 text-sm font-semibold text-muted">
+                      {t('privacy.notInformed')}
+                    </p>
+                  )}
                 </Card>
               </Link>
             </li>

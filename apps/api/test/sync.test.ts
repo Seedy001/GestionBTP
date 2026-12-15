@@ -233,7 +233,7 @@ describe('rôles (contrôle côté serveur)', () => {
     expect(pick(forForeman, 'project')).not.toHaveProperty('internalBudget');
     expect(pick(forForeman, 'lot')).not.toHaveProperty('amount');
     expect(pick(forForeman, 'worker')).toHaveProperty('name', 'Modou Fall');
-    expect(JSON.stringify(forForeman)).not.toMatch(/dailyRate|contractAmount|idNumber/);
+    expect(JSON.stringify(forForeman)).not.toMatch(/dailyRate|contractAmount/);
   });
 
   it('le rôle viewer ne synchronise pas', async () => {
