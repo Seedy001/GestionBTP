@@ -8,6 +8,14 @@ ticket, ce fichier donne l'ordre et la raison de cet ordre.
 Règle générale : **on corrige ce qui existe avant d'ajouter des fonctions**, et on règle les
 données personnelles avant la première mise en production.
 
+**Périmètre — décision de Metsan, 15 décembre 2026 : ChantierFacile gère le chantier, pas
+toute l'entreprise.** Elle sert à bien tenir un chantier : pointage, avancement, photos,
+réserves, planning, journal du jour, matériaux. La paie déclarable (bulletins, cotisations,
+déclarations), la comptabilité, les factures et tous les paiements (ouvriers, clients,
+fournisseurs) restent au comptable ou aux RH, hors de l'application. Celle-ci leur fournit
+des documents tirés du chantier : heures validées avec les retards, état de paie brut,
+avancement.
+
 | Étape | Contenu                                                     | Ticket | Ancienne phase |
 | ----- | ----------------------------------------------------------- | ------ | -------------- |
 | 0     | Fondations (faite)                                          | #1     | Phase 0        |
@@ -15,14 +23,20 @@ données personnelles avant la première mise en production.
 | 2     | Écrans, paie conforme, mot de passe oublié, exports (faite) | #2     | Phase 1        |
 | 3     | Données personnelles, sécurité et hébergement               | #6     | Phase 6        |
 | 4     | Mise en service pilote : exploitation et sauvegardes        | #7     | Avant la prod  |
-| 5     | Photos, réserves et planning                                | #3     | Phase 2        |
-| 6     | Stock et livraisons                                         | #4     | Phase 3        |
-| 7     | Bordereau, situations, avenants, factures conformes         | #5     | Phases 4 et 5  |
+| 5     | Photos, réserves, planning et journal du jour               | #3     | Phase 2        |
+| 6     | Matériaux du chantier : stock, livraisons, demandes         | #4     | Phase 3        |
+| 7     | Avancement par lot et page de lecture pour le client        | #5     | Phases 4 et 5  |
 | 8     | ~~Paie déclarable et paiement par Wave~~ (retirée)          | #9     | nouveau        |
-| 9     | Plus tard                                                   | #10    | nouveau        |
+| 9     | Plus tard : wolof, un numéro dans plusieurs entreprises     | #10    | nouveau        |
+
+Retirés du périmètre le 15 décembre 2026 : factures, avoirs, facturation électronique,
+situations de travaux chiffrées, paiements des clients, dépenses, avances sur salaire, export
+SYSCOHADA, bulletins et paiement des ouvriers. Le schéma de la base contient déjà des tables
+pour certains de ces sujets (situations, dépenses…) : elles restent en place pour l'instant,
+sans écran, et ne sont pas supprimées sans décision.
 
 La décision sur l'hébergement et la démarche auprès de la CDP (étape 3) ne demandent pas de
-code : elles peuvent démarrer tout de suite, en parallèle des étapes 1 et 2.
+code : elles peuvent démarrer tout de suite.
 
 ## Étape 1 · Corriger les fondations (#8)
 
@@ -51,8 +65,9 @@ fait sur le mauvais chantier, effacé par le navigateur ou jamais validé fausse
 **Pourquoi ensuite :** c'est ce qui rend l'application utilisable au quotidien.
 
 **Fait :** taux par défaut et sources dans [ASSUMPTIONS.md](ASSUMPTIONS.md) (n° 9, 10 et 30 à
-47), tous modifiables par le patron. Restent à décider hors code : la validation des taux par
-le comptable ou l'inspection du travail, et le choix d'un fournisseur SMS ou WhatsApp.
+47), tous modifiables par le patron. Le retard est seulement noté, sans retenue (n° 9). Hors
+code : le comptable valide les taux dans les réglages, et un fournisseur SMS ou WhatsApp reste
+à choisir avant la production.
 
 ## Étape 3 · Données personnelles, sécurité et hébergement (#6)
 
@@ -72,23 +87,28 @@ choix de l'hébergeur change les démarches.
 **Pourquoi ici :** après les étapes 1 à 3, une première entreprise peut pointer et sortir sa
 paie. Un essai réel à ce stade guide les étapes suivantes.
 
-## Étape 5 · Photos, réserves et planning (#3)
+## Étape 5 · Photos, réserves, planning et journal du jour (#3)
 
 - Photos sur S3 / MinIO, réserves avec photo avant / après, planning simple par lot avec écart
   d'avancement, notifications des échéances.
+- Journal du jour du chantier, tenu par le chef de chantier : météo, effectif présent (repris
+  du pointage), travaux faits, incidents, photos du jour. PDF à partager.
 
-## Étape 6 · Stock et livraisons (#4)
+**Pourquoi ici :** c'est le quotidien du chef de chantier, juste après le pointage.
 
-- Tables de stock et de livraisons branchées à la synchronisation, données de démonstration.
+## Étape 6 · Matériaux du chantier : stock, livraisons, demandes (#4)
 
-## Étape 7 · Bordereau, situations, avenants, factures (#5)
+- Stock des matériaux par chantier, livraisons reçues (bon de livraison en photo), sorties.
+- Demande de matériaux du chef de chantier au bureau, avec son suivi (demandée, validée,
+  livrée).
+- Aucun prix ni paiement fournisseur : quantités seulement.
 
-- Bordereau de prix sous chaque lot, situations par quantités, avenants, factures numérotées
-  et non modifiables (correction par avoir), données prêtes pour la facturation électronique
-  (loi 2025-02), PDF et partage, liens de lecture pour le client.
+## Étape 7 · Avancement par lot et page de lecture pour le client (#5)
 
-**Pourquoi ici :** c'est le cœur d'un logiciel BTP pro, mais il s'appuie sur la paie, le
-planning et le stock pour suivre la rentabilité.
+- Avancement par lot en quantités faites (unité, quantité prévue, quantité faite), sans prix.
+- Page de lecture pour le client : avancement, planning, photos choisies, sans montant.
+- Retiré : bordereau de prix, situations chiffrées, avenants, factures, avoirs, facturation
+  électronique, paiements des clients.
 
 ## Étape 8 · Retirée (#9 fermé)
 
@@ -99,7 +119,10 @@ fournit le pointage et l'état de paie brut (PDF et Excel). L'étape 9 vient apr
 
 ## Étape 9 · Plus tard (#10)
 
-- Un numéro dans plusieurs entreprises, export comptable SYSCOHADA, abonnement, autres langues.
+- Wolof (ou icônes et messages audio) pour les chefs de chantier peu à l'aise avec l'écrit.
+- Un même numéro de téléphone dans plusieurs entreprises.
+- Retiré : export comptable SYSCOHADA. L'abonnement à ChantierFacile, si l'application est
+  vendue, est une question commerciale à part, pas une étape de développement.
 
 ## Façon de travailler
 

@@ -1,7 +1,9 @@
 # ChantierFacile
 
 Gestion de chantier pour les PME du BTP au Sénégal. L'application fonctionne sans connexion et
-se synchronise au retour du réseau.
+se synchronise au retour du réseau. Elle gère le chantier (pointage, avancement, photos,
+matériaux) ; la paie déclarable, la comptabilité et les paiements restent au comptable ou aux
+RH, qui reçoivent les heures validées et l'état de paie brut.
 
 **État : étape 2.** Authentification, rôles, synchronisation hors ligne, PWA installable,
 pointage complet (demi-journée, retard, heures sup et de nuit, rattrapage), validation, écrans

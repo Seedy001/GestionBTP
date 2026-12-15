@@ -13,13 +13,18 @@ Aucune de ces valeurs n'est codée en dur : ce sont des paramètres de l'entrepr
 
 | #   | Paramètre                             | Valeur par défaut  | À valider avec                                              |
 | --- | ------------------------------------- | ------------------ | ----------------------------------------------------------- |
-| 1   | TVA                                   | 18 %               | Comptable (exonérations éventuelles selon le marché)        |
-| 2   | Retenue de garantie                   | 5 %                | Contrats types de l'entreprise (5 % et 10 % se rencontrent) |
-| 3   | Avance de démarrage                   | 0 %                | Contrats                                                    |
+| 1   | TVA (hors périmètre, voir plus bas)   | 18 %               | Comptable (exonérations éventuelles selon le marché)        |
+| 2   | Retenue de garantie (hors périmètre)  | 5 %                | Contrats types de l'entreprise (5 % et 10 % se rencontrent) |
+| 3   | Avance de démarrage (hors périmètre)  | 0 %                | Contrats                                                    |
 | 4   | Majoration des heures supplémentaires | grille, voir n° 30 | Comptable, inspection du travail (voir n° 30 à 36)          |
 | 5   | Heures par journée de travail         | 8 h                | Usage de l'entreprise                                       |
 | 6   | Période de paie                       | 7 jours            | Usage de l'entreprise (semaine ou quinzaine)                |
 | 7   | Seuil d'alerte budget / avancement    | 10 points          | Gérant                                                      |
+
+Les paramètres 1 à 3 servaient aux situations et aux factures, retirées du périmètre le
+15 décembre 2026 (décision de Metsan : l'application gère le chantier ; factures, comptabilité
+et paiements restent au comptable ou aux RH, voir [ROADMAP.md](ROADMAP.md)). Ils restent
+dans les réglages sans être utilisés.
 
 8. **Données personnelles.** Le schéma prévoit le chiffrement du numéro de pièce et la
    suppression logique, mais ni le recueil du consentement ni les procédures d'accès et de
@@ -136,8 +141,8 @@ l'inspection du travail.
 36. **Payé à la tâche, au mois.** Les tâcherons ne sont pas calculés au pointage (« à la
     tâche » sur l'état de paie). Un ouvrier « mensuel » est calculé avec son taux journalier,
     comme un journalier.
-37. **Montant brut seulement.** Ni avance, ni retenue, ni cotisation : `net = brut`. Les
-    avances sur salaire arriveront avec les dépenses (étape 5 du ROADMAP). Bulletins de paie,
+37. **Montant brut seulement.** Ni avance, ni retenue, ni cotisation : `net = brut`. Avances
+    sur salaire et dépenses sont hors périmètre (décision de Metsan, 15 décembre 2026). Bulletins de paie,
     cotisations, déclarations et paiement par Wave ne sont pas prévus : l'étape 8 du ROADMAP a
     été retirée (décision de Metsan, 15 décembre 2026), le comptable ou les RH s'en chargent.
 38. **Qui clôture.** Patron, conducteur de travaux et comptable (les profils qui voient les
@@ -188,6 +193,6 @@ l'inspection du travail.
   jusqu'à ce que l'utilisateur la renvoie ou l'annule (retour à la version serveur, étape 1).
 - La validation des pointages se fait depuis « Aujourd'hui » → « Valider les pointages ». Un
   pointage « à vérifier » d'un jour passé se corrige dans l'écran de pointage (choix du jour).
-- Les données de démo ne couvrent pas encore livraisons et situations (Phases 3 et 4).
+- Les données de démo ne couvrent pas encore les livraisons (étape 6).
 - Le JavaScript initial pèse environ 247 Ko gzip pour un budget de 300 Ko. Les écrans de
   gestion (chantiers, ouvriers, comptes, paie, réglages) sont chargés à la demande.
