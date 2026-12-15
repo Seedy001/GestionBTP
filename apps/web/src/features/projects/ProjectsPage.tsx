@@ -1,15 +1,19 @@
-import { formatFcfa } from '@chantier/shared';
+import { ENTITY_DEFINITIONS, formatFcfa } from '@chantier/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CheckCircle2, HardHat } from 'lucide-react';
+import { CheckCircle2, HardHat, Pencil, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Button, Card, EmptyState, PageTitle } from '../../components/ui';
 import { setActiveProjectId, useActiveProject } from '../../lib/activeProject';
+import { useSession } from '../../sync/hooks';
 import { db } from '../../sync/runtime';
 
-/** Liste des chantiers (lecture seule en Phase 0 ; création et modification en Phase 1). */
+/** Liste des chantiers. Le patron et le conducteur de travaux les créent et les modifient. */
 export function ProjectsPage() {
   const { t } = useTranslation();
   const { active } = useActiveProject();
+  const { user } = useSession();
+  const canEdit = ENTITY_DEFINITIONS.project.writeRoles.includes(user?.role ?? 'viewer');
 
   const projects = useLiveQuery(async () => {
     const [rows, lots, links] = await Promise.all([
@@ -34,9 +38,18 @@ export function ProjectsPage() {
   return (
     <>
       <PageTitle>{t('projects.title')}</PageTitle>
+      {canEdit && (
+        <Link
+          to="/chantiers/nouveau"
+          className="mb-4 flex min-h-14 items-center justify-center gap-2 rounded-xl bg-ink px-5 text-lg font-bold text-white"
+        >
+          <Plus aria-hidden="true" className="size-6" strokeWidth={2.5} />
+          {t('projects.add')}
+        </Link>
+      )}
       {projects.length === 0 ? (
         <EmptyState icon={HardHat} title={t('projects.emptyTitle')}>
-          {t('projects.emptyBody')}
+          {canEdit ? t('projects.emptyBodyEdit') : t('projects.emptyBody')}
         </EmptyState>
       ) : (
         <ul className="space-y-3">
@@ -67,7 +80,16 @@ export function ProjectsPage() {
                     {t('projects.lots', { count: lots })} ·{' '}
                     {t('projects.workers', { count: workers })}
                   </p>
-                  <div className="mt-3">
+                  <div className="mt-3 grid gap-2">
+                    {canEdit && (
+                      <Link
+                        to={`/chantiers/${project.id}`}
+                        className="flex min-h-14 items-center justify-center gap-2 rounded-xl border-2 border-ink px-5 text-lg font-bold"
+                      >
+                        <Pencil aria-hidden="true" className="size-5" strokeWidth={2.5} />
+                        {t('projects.edit')}
+                      </Link>
+                    )}
                     {isActive ? (
                       <p className="flex items-center gap-2 text-base font-bold text-ok">
                         <CheckCircle2 aria-hidden="true" className="size-5" strokeWidth={2.5} />

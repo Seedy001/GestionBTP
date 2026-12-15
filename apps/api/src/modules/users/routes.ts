@@ -15,11 +15,14 @@ const idParams = z.object({ id: z.uuid() });
 
 /**
  * Gestion des comptes de l'entreprise — réservée au patron (owner).
+ * Seule exception : le conducteur de travaux (manager) peut LIRE la liste, pour affecter les
+ * chefs de chantier à ses chantiers. Il ne crée ni ne modifie aucun compte.
  * Ces routes sont « en ligne uniquement » : on ne crée pas un compte sans réseau.
  */
 export async function userRoutes(app: FastifyInstance): Promise<void> {
   const { prisma } = app;
   const ownerOnly = { preHandler: [app.authenticate, requireRole('owner')] };
+  const ownerOrManager = { preHandler: [app.authenticate, requireRole('owner', 'manager')] };
 
   const toSummary = (u: {
     id: string;
@@ -37,7 +40,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     active: u.active,
   });
 
-  app.get('/', ownerOnly, async (request) => {
+  app.get('/', ownerOrManager, async (request) => {
     const auth = getAuth(request);
     const users = await prisma.user.findMany({
       where: { companyId: auth.companyId, deletedAt: null },

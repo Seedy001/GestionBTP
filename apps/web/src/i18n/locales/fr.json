@@ -17,7 +17,10 @@
     "confirm": "Confirmer",
     "retry": "Réessayer",
     "soon": "Bientôt",
-    "loading": "Chargement…"
+    "loading": "Chargement…",
+    "save": "Enregistrer",
+    "offlineSaved": "Les changements sont gardés sur le téléphone et partent au serveur dès qu'il y a du réseau.",
+    "onlineOnly": "Cet écran a besoin d'Internet. Reconnectez-vous au réseau puis revenez."
   },
   "roles": {
     "owner": "Patron",
@@ -149,7 +152,46 @@
       "termine": "Terminé"
     },
     "active": "Chantier actif",
-    "setActive": "Choisir comme chantier actif"
+    "setActive": "Choisir comme chantier actif",
+    "add": "Nouveau chantier",
+    "edit": "Modifier le chantier",
+    "emptyBodyEdit": "Créez votre premier chantier avec le bouton ci-dessus.",
+    "newTitle": "Nouveau chantier",
+    "editTitle": "Modifier le chantier",
+    "notFound": "Chantier introuvable",
+    "fields": {
+      "name": "Nom du chantier",
+      "client": "Client (maître d'ouvrage)",
+      "address": "Adresse ou quartier",
+      "start": "Début prévu",
+      "end": "Fin prévue",
+      "status": "État",
+      "contract": "Montant du marché HT (FCFA)",
+      "budget": "Budget interne (FCFA)",
+      "budgetHint": "Ce que le chantier doit coûter à l'entreprise. Visible seulement du bureau."
+    },
+    "lotsTitle": "Lots",
+    "noLots": "Aucun lot. Un lot regroupe une partie des travaux : gros œuvre, électricité, plomberie…",
+    "lotName": "Lot {{index}}",
+    "lotAmount": "Montant HT",
+    "addLot": "Ajouter un lot",
+    "removeLot": "Retirer le lot {{name}}",
+    "teamWorkers": "Ouvriers du chantier",
+    "noWorkers": "Aucun ouvrier enregistré.",
+    "teamForemen": "Chefs de chantier",
+    "foremenOffline": "Il faut Internet pour choisir les chefs de chantier. Le reste s'enregistre hors ligne.",
+    "foremenError": "Impossible de lire la liste des comptes. Réessayez plus tard.",
+    "noForemen": "Aucun compte de chef de chantier. Le patron les crée dans Plus → Comptes.",
+    "delete": "Supprimer le chantier",
+    "deleteTitle": "Supprimer ce chantier ?",
+    "deleteBody": "« {{name}} » disparaîtra des listes. Les pointages déjà faits sont gardés.",
+    "errors": {
+      "name": "Donnez un nom au chantier.",
+      "dates": "La fin prévue doit venir après le début.",
+      "amount": "Un montant ne doit contenir que des chiffres.",
+      "lotName": "Chaque lot doit avoir un nom.",
+      "save": "L'enregistrement a échoué. Vérifiez les champs et réessayez."
+    }
   },
   "stock": {
     "title": "Stock",
@@ -177,7 +219,12 @@
     "logoutConfirmBody": "Vous devrez avoir du réseau pour vous reconnecter.",
     "logoutPending_one": "{{count}} saisie n'est pas encore envoyée. Elle restera sur ce téléphone et partira à la prochaine connexion avec ce compte.",
     "logoutPending_other": "{{count}} saisies ne sont pas encore envoyées. Elles resteront sur ce téléphone et partiront à la prochaine connexion avec ce compte.",
-    "version": "Version {{version}}"
+    "version": "Version {{version}}",
+    "management": "Gestion",
+    "links": {
+      "workers": "Ouvriers",
+      "accounts": "Comptes"
+    }
   },
   "storage": {
     "title": "Stockage du téléphone",
@@ -222,6 +269,88 @@
       "needs_review": "Des pointages de cette période sont à vérifier. Synchronisez, puis confirmez-les avant de valider.",
       "not_found": "Ce chantier n'existe plus sur le serveur.",
       "server": "Le serveur n'a pas répondu : rien n'a été validé. Réessayez plus tard."
+    }
+  },
+  "workers": {
+    "title": "Ouvriers",
+    "count_one": "{{count}} ouvrier",
+    "count_other": "{{count}} ouvriers",
+    "add": "Nouvel ouvrier",
+    "emptyTitle": "Aucun ouvrier",
+    "emptyBody": "Ajoutez les ouvriers de l'entreprise, puis affectez-les à leurs chantiers.",
+    "noTrade": "Poste non renseigné",
+    "rateValue": "{{amount}} par jour",
+    "sites_one": "{{count}} chantier",
+    "sites_other": "{{count}} chantiers",
+    "sites_zero": "Aucun chantier",
+    "payTypes": {
+      "journalier": "Journalier",
+      "mensuel": "Mensuel",
+      "tacheron": "Tâcheron"
+    },
+    "newTitle": "Nouvel ouvrier",
+    "editTitle": "Modifier l'ouvrier",
+    "notFound": "Ouvrier introuvable",
+    "fields": {
+      "name": "Nom et prénom",
+      "phone": "Téléphone (facultatif)",
+      "trade": "Poste",
+      "tradeHint": "Maçon, ferrailleur, coffreur, manœuvre…",
+      "payType": "Mode de paie",
+      "dailyRate": "Taux journalier (FCFA)",
+      "dailyRateHint": "Minimum SMIG pour {{hours}} h : {{amount}} par jour.",
+      "sites": "Chantiers"
+    },
+    "belowSmig": "Ce taux est sous le SMIG. Pour une journée complète, il faut au moins {{amount}}.",
+    "belowSmigShort": "Taux sous le SMIG",
+    "delete": "Supprimer l'ouvrier",
+    "deleteTitle": "Supprimer cet ouvrier ?",
+    "deleteBody": "{{name}} disparaîtra des listes de pointage. Ses pointages déjà faits sont gardés.",
+    "errors": {
+      "name": "Donnez le nom de l'ouvrier.",
+      "rate": "Le taux journalier ne doit contenir que des chiffres.",
+      "save": "L'enregistrement a échoué. Vérifiez les champs et réessayez."
+    }
+  },
+  "accounts": {
+    "title": "Comptes",
+    "add": "Nouveau compte",
+    "create": "Créer le compte",
+    "name": "Nom et prénom",
+    "phone": "Téléphone",
+    "role": "Rôle",
+    "tempPassword": "Mot de passe provisoire",
+    "passwordHint": "8 caractères au moins. Donnez-le à la personne de vive voix.",
+    "newPassword": "Nouveau mot de passe",
+    "setPassword": "Changer le mot de passe",
+    "revoke": "Déconnecter ses téléphones",
+    "deactivate": "Désactiver le compte",
+    "activate": "Réactiver le compte",
+    "inactive": "Désactivé",
+    "selfHint": "Vous ne pouvez pas changer votre propre rôle.",
+    "saved": "Modification enregistrée.",
+    "created": "Compte de {{name}} créé.",
+    "revoked_one": "{{count}} téléphone déconnecté.",
+    "revoked_other": "{{count}} téléphones déconnectés.",
+    "confirm": {
+      "toggle": "Désactiver le compte de {{name}} ?",
+      "toggleOn": "Réactiver le compte de {{name}} ?",
+      "revoke": "Déconnecter les téléphones de {{name}} ?",
+      "password": "Nouveau mot de passe pour {{name}}"
+    },
+    "confirmBody": {
+      "toggle": "La personne ne pourra plus se connecter et ses téléphones seront déconnectés.",
+      "revoke": "À utiliser si un téléphone est perdu ou volé. Les saisies pas encore envoyées depuis ce téléphone seront perdues."
+    },
+    "errors": {
+      "offline": "Pas de réseau. Réessayez quand le téléphone est connecté.",
+      "phone_taken": "Ce numéro a déjà un compte.",
+      "cannot_demote_self": "Vous ne pouvez pas retirer vos propres droits de patron.",
+      "forbidden": "Seul le patron gère les comptes.",
+      "field_name": "Le nom doit faire au moins 2 caractères.",
+      "field_phone": "Numéro de téléphone invalide.",
+      "field_password": "Le mot de passe doit faire au moins 8 caractères.",
+      "unknown": "Une erreur est survenue. Réessayez."
     }
   }
 }

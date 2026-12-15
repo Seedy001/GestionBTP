@@ -16,6 +16,7 @@ import { randomToken, sha256 } from '../../lib/crypto';
 import { conflict, forbidden, unauthorized } from '../../lib/errors';
 import { hashPassword, verifyDummyPassword, verifyPassword } from '../../lib/passwords';
 import { signAccessToken } from '../../lib/tokens';
+import { readPayrollRules } from '../../lib/payroll-rules';
 import { getAuth } from '../../plugins/auth';
 
 interface UserRecord {
@@ -33,7 +34,7 @@ interface CompanyRecord {
   vatRate: { toNumber(): number };
   retentionRate: { toNumber(): number };
   advanceRate: { toNumber(): number };
-  overtimeMultiplier: { toNumber(): number };
+  payrollRules: unknown;
   hoursPerDay: { toNumber(): number };
   payPeriodDays: number;
   budgetAlertThreshold: { toNumber(): number };
@@ -52,7 +53,7 @@ export function toSessionCompany(company: CompanyRecord): SessionCompany {
       vatRate: company.vatRate.toNumber(),
       retentionRate: company.retentionRate.toNumber(),
       advanceRate: company.advanceRate.toNumber(),
-      overtimeMultiplier: company.overtimeMultiplier.toNumber(),
+      payroll: readPayrollRules(company.payrollRules),
       hoursPerDay: company.hoursPerDay.toNumber(),
       payPeriodDays: company.payPeriodDays,
       budgetAlertThreshold: company.budgetAlertThreshold.toNumber(),

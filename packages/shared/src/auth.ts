@@ -108,3 +108,27 @@ export const apiErrorSchema = z.object({
   }),
 });
 export type ApiError = z.infer<typeof apiErrorSchema>;
+
+// ---------------------------------------------------------------------------
+// Mot de passe oublié : code à usage unique envoyé par SMS ou WhatsApp
+// ---------------------------------------------------------------------------
+
+export const OTP_CHANNELS = ['sms', 'whatsapp'] as const;
+export type OtpChannel = (typeof OTP_CHANNELS)[number];
+
+/** Le code reste valable 10 minutes et accepte 5 essais au plus. */
+export const OTP_TTL_MINUTES = 10;
+export const OTP_MAX_ATTEMPTS = 5;
+
+export const passwordForgotRequestSchema = z.object({
+  phone: phoneSchema,
+  channel: z.enum(OTP_CHANNELS),
+});
+export type PasswordForgotRequest = z.input<typeof passwordForgotRequestSchema>;
+
+export const passwordResetRequestSchema = z.object({
+  phone: phoneSchema,
+  code: z.string().regex(/^\d{6}$/, 'invalid_code'),
+  password: passwordSchema,
+});
+export type PasswordResetRequest = z.input<typeof passwordResetRequestSchema>;
