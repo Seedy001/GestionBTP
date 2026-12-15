@@ -73,8 +73,13 @@ dans les réglages sans être utilisés.
 15. **Pas de rotation du jeton de rafraîchissement.** Sur un réseau instable, une réponse perdue
     pendant la rotation déconnecterait l'utilisateur à tort. En contrepartie : expiration
     glissante, jeton lié à l'appareil, révocation immédiate.
-16. **Jetons dans `localStorage`.** Simple et compatible avec une API sur un autre domaine, mais
-    exposé en cas de faille XSS. À revoir en Phase 6 (cookie `httpOnly`, politique CSP stricte).
+16. **Session en cookie `httpOnly` — étape 3.** Le jeton de rafraîchissement n'est plus dans
+    `localStorage` : il vit dans le cookie `cf_refresh` (`HttpOnly`, `SameSite=Strict`,
+    `Secure` en production), et le jeton d'accès reste en mémoire. Conséquence : **l'API doit
+    être servie sur la même origine que l'application** (`/api` derrière le proxy, comme en
+    développement). Transition : le serveur accepte encore un jeton envoyé dans le corps (anciens
+    téléphones) ; à retirer avant la mise en service pilote (étape 4). Politique CSP stricte
+    posée au build ; voir [DONNEES-PERSONNELLES.md](DONNEES-PERSONNELLES.md).
 17. **`created_at` = heure d'arrivée au serveur.** L'heure de saisie sur le téléphone est dans
     `sync_mutations.client_timestamp`.
 18. **Montants en `BIGINT`**, convertis en nombres JavaScript (exacts jusqu'à 9 × 10¹⁵ FCFA).

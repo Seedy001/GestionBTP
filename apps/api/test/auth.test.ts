@@ -10,6 +10,7 @@ import {
   login,
   nextPhone,
   registerCompany,
+  sessionCookie,
   resetDb,
 } from './helpers';
 
@@ -76,20 +77,56 @@ describe('authentification', () => {
   it('renouvelle le jeton d’accès, puis ferme la session à la déconnexion', async () => {
     const refreshed = await http(ctx)
       .post('/auth/refresh')
-      .send({ refreshToken: owner.refreshToken, deviceId: owner.deviceId })
+      .set(sessionCookie(owner))
+      .send({ deviceId: owner.deviceId })
       .expect(200);
+    expect(refreshed.body.refreshToken).toBeUndefined();
     await http(ctx)
       .get('/auth/me')
       .set('Authorization', `Bearer ${refreshed.body.accessToken}`)
       .expect(200);
 
-    await http(ctx).post('/auth/logout').send({ refreshToken: owner.refreshToken }).expect(204);
+    const out = await http(ctx).post('/auth/logout').set(sessionCookie(owner)).expect(204);
+    expect(String(out.headers['set-cookie'])).toMatch(/cf_refresh=;.*Max-Age=0/);
+    const after = await http(ctx)
+      .post('/auth/refresh')
+      .set(sessionCookie(owner))
+      .send({ deviceId: owner.deviceId })
+      .expect(401);
+    // Le navigateur oublie aussi le cookie d'une session refusée.
+    expect(String(after.headers['set-cookie'])).toMatch(/Max-Age=0/);
+    // Le jeton d'accès encore « valide » ne passe plus : la session est fermée.
+    await http(ctx).get('/auth/me').set(bearer(owner)).expect(401);
+  });
+
+  it('garde le jeton de rafraîchissement hors de portée du JavaScript (cookie httpOnly)', async () => {
+    const res = await http(ctx)
+      .post('/auth/login')
+      .send({ phone: owner.phone, password: PASSWORD, deviceId: 'device-cookie-1' })
+      .expect(200);
+    expect(res.body.refreshToken).toBeUndefined();
+    const cookie = String(res.headers['set-cookie']);
+    expect(cookie).toMatch(/^cf_refresh=[^;]{20,};/);
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('SameSite=Strict');
+    expect(cookie).toContain('Path=/');
+    // Hors production (tests en HTTP), pas d'attribut Secure.
+    expect(cookie).not.toContain('Secure');
+  });
+
+  it('interdit à l’API toute ressource et tout affichage dans un cadre (CSP)', async () => {
+    const res = await http(ctx).get('/health').expect(200);
+    expect(res.headers['content-security-policy']).toBe(
+      "default-src 'none';frame-ancestors 'none'",
+    );
+  });
+
+  it('accepte encore, en transition, le jeton envoyé dans le corps', async () => {
     await http(ctx)
       .post('/auth/refresh')
       .send({ refreshToken: owner.refreshToken, deviceId: owner.deviceId })
-      .expect(401);
-    // Le jeton d'accès encore « valide » ne passe plus : la session est fermée.
-    await http(ctx).get('/auth/me').set(bearer(owner)).expect(401);
+      .expect(200);
+    await http(ctx).post('/auth/refresh').send({ deviceId: owner.deviceId }).expect(401);
   });
 
   it('refuse un jeton de rafraîchissement présenté par un autre appareil', async () => {

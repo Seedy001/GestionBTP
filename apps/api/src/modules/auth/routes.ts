@@ -6,16 +6,21 @@ import {
   OTP_TTL_MINUTES,
   loginRequestSchema,
   normalizePhone,
-  logoutRequestSchema,
   passwordForgotRequestSchema,
   passwordResetRequestSchema,
   refreshRequestSchema,
   registerRequestSchema,
   uuidv7,
 } from '@chantier/shared';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Db } from '../../db';
 import { audit } from '../../lib/audit';
+import {
+  clearSessionCookie,
+  readCookie,
+  SESSION_COOKIE,
+  setSessionCookie,
+} from '../../lib/cookies';
 import { hmac, numericCode, randomToken, sameHash, sha256 } from '../../lib/crypto';
 import { AppError, badRequest, conflict, forbidden, unauthorized } from '../../lib/errors';
 import { hashPassword, verifyDummyPassword, verifyPassword } from '../../lib/passwords';
@@ -79,13 +84,27 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
   const refreshExpiry = () => new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * DAY_MS);
 
+  const secureCookie = env.NODE_ENV === 'production';
+  const cookieMaxAge = env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60;
+
+  /** Pose le jeton de rafraîchissement en cookie httpOnly : il n'apparaît jamais dans le corps. */
+  const giveSessionCookie = (reply: FastifyReply, token: string) =>
+    setSessionCookie(reply, token, { maxAgeSeconds: cookieMaxAge, secure: secureCookie });
+
+  /**
+   * Jeton de rafraîchissement présenté : le cookie httpOnly, ou, pour la transition, le corps de
+   * la requête (téléphones restés sur une version qui le gardait en mémoire locale).
+   */
+  const presentedRefreshToken = (request: FastifyRequest): string | null =>
+    readCookie(request, SESSION_COOKIE) || bodyField(request, 'refreshToken');
+
   /** Ouvre une session pour un appareil : une seule session active par (utilisateur, appareil). */
   async function openSession(
     db: Db,
     user: UserRecord,
     company: CompanyRecord,
     deviceId: string,
-  ): Promise<AuthResponse> {
+  ): Promise<{ response: AuthResponse; refreshToken: string }> {
     await db.refreshToken.updateMany({
       where: { userId: user.id, deviceId, revokedAt: null },
       data: { revokedAt: new Date() },
@@ -102,17 +121,17 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         expiresAt: refreshExpiry(),
       },
     });
-    return {
+    const response: AuthResponse = {
       accessToken: await signAccessToken(
         { userId: user.id, companyId: user.companyId, sessionId },
         env.JWT_SECRET,
         env.ACCESS_TOKEN_TTL_SECONDS,
       ),
-      refreshToken,
       expiresIn: env.ACCESS_TOKEN_TTL_SECONDS,
       user: toSessionUser(user),
       company: toSessionCompany(company),
     };
+    return { response, refreshToken };
   }
 
   // Limites strictes sur les routes sensibles (anti force brute).
@@ -150,7 +169,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         timeWindow: '1 minute',
         hook: 'preHandler' as const,
         keyGenerator: (request: FastifyRequest) => {
-          const token = bodyField(request, 'refreshToken');
+          const token = presentedRefreshToken(request);
           return token ? `refresh:${sha256(token)}` : `refresh-ip:${request.ip}`;
         },
       },
@@ -191,10 +210,11 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       });
       return openSession(tx, user, company, body.deviceId);
     });
-    return reply.status(201).send(session);
+    giveSessionCookie(reply, session.refreshToken);
+    return reply.status(201).send(session.response);
   });
 
-  app.post('/login', loginLimit, async (request) => {
+  app.post('/login', loginLimit, async (request, reply) => {
     const body = loginRequestSchema.parse(request.body);
 
     const user = await prisma.user.findUnique({
@@ -209,18 +229,22 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     // Même réponse que le numéro soit inconnu, le compte désactivé ou le mot de passe faux.
     if (!usable || !passwordOk) throw unauthorized('invalid_credentials');
 
-    return openSession(prisma, user, user.company, body.deviceId);
+    const session = await openSession(prisma, user, user.company, body.deviceId);
+    giveSessionCookie(reply, session.refreshToken);
+    return session.response;
   });
 
   /**
    * Renouvelle le jeton d'accès. Le jeton de rafraîchissement n'est PAS remplacé (voir schéma) :
    * son expiration est simplement repoussée.
    */
-  app.post('/refresh', refreshLimit, async (request) => {
+  app.post('/refresh', refreshLimit, async (request, reply) => {
     const body = refreshRequestSchema.parse(request.body);
+    const refreshToken = presentedRefreshToken(request);
+    if (!refreshToken) throw unauthorized('session_expired');
 
     const session = await prisma.refreshToken.findUnique({
-      where: { tokenHash: sha256(body.refreshToken) },
+      where: { tokenHash: sha256(refreshToken) },
       include: { user: { include: { company: true } } },
     });
     const valid =
@@ -232,7 +256,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       !session.user.deletedAt &&
       // Comme à la connexion : une entreprise supprimée n'a plus accès.
       !session.user.company.deletedAt;
-    if (!valid) throw unauthorized('session_expired');
+    if (!valid) {
+      clearSessionCookie(reply, secureCookie);
+      throw unauthorized('session_expired');
+    }
 
     await prisma.refreshToken.update({
       where: { id: session.id },
@@ -246,20 +273,24 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         env.JWT_SECRET,
         env.ACCESS_TOKEN_TTL_SECONDS,
       ),
-      refreshToken: body.refreshToken,
       expiresIn: env.ACCESS_TOKEN_TTL_SECONDS,
       user: toSessionUser(user),
       company: toSessionCompany(user.company),
     };
+    // Repose le cookie : son expiration suit celle, glissante, de la session.
+    giveSessionCookie(reply, refreshToken);
     return response;
   });
 
   app.post('/logout', async (request, reply) => {
-    const body = logoutRequestSchema.parse(request.body);
-    await prisma.refreshToken.updateMany({
-      where: { tokenHash: sha256(body.refreshToken), revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+    const refreshToken = presentedRefreshToken(request);
+    if (refreshToken) {
+      await prisma.refreshToken.updateMany({
+        where: { tokenHash: sha256(refreshToken), revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+    clearSessionCookie(reply, secureCookie);
     return reply.status(204).send();
   });
 

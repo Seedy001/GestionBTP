@@ -42,13 +42,14 @@ export const registerRequestSchema = z.object({
 });
 export type RegisterRequest = z.input<typeof registerRequestSchema>;
 
+/**
+ * Le jeton de rafraîchissement voyage dans le cookie httpOnly `cf_refresh`, jamais dans le
+ * corps des réponses. Le champ `refreshToken` du corps n'est plus lu qu'en transition, pour les
+ * téléphones qui l'avaient gardé en mémoire locale avec une version précédente.
+ */
 export const refreshRequestSchema = z.object({
-  refreshToken: z.string().min(20).max(200),
+  refreshToken: z.string().min(20).max(200).optional(),
   deviceId: deviceIdSchema,
-});
-
-export const logoutRequestSchema = z.object({
-  refreshToken: z.string().min(20).max(200),
 });
 
 export const sessionUserSchema = z.object({
@@ -70,7 +71,6 @@ export type SessionCompany = z.infer<typeof sessionCompanySchema>;
 
 export const authResponseSchema = z.object({
   accessToken: z.string(),
-  refreshToken: z.string(),
   /** Durée de validité du jeton d'accès, en secondes. */
   expiresIn: z.number(),
   user: sessionUserSchema,

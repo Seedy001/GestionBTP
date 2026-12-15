@@ -102,7 +102,12 @@ le nouveau curseur sont enregistrés dans la même transaction.
 - **Mots de passe** : argon2id. Réponse identique pour un numéro inconnu et un mauvais mot de passe.
 - **Sessions** : jeton d'accès JWT de 15 min + jeton de rafraîchissement de 30 jours dont seule
   l'empreinte SHA-256 est stockée. Le jeton d'accès porte l'identifiant de sa session, relue à
-  chaque requête : fermer une session à distance coupe l'accès immédiatement.
+  chaque requête : fermer une session à distance coupe l'accès immédiatement. Le jeton de
+  rafraîchissement voyage dans un cookie `httpOnly`, `SameSite=Strict` (`Secure` en
+  production), jamais dans le corps des réponses ; le jeton d'accès reste en mémoire. Une
+  faille XSS ne peut donc pas emporter la session.
+- **CSP** : l'application interdit les scripts en ligne et ceux d'autres sites (balise posée au
+  build, `apps/web/csp.ts`) ; l'API répond avec `default-src 'none'; frame-ancestors 'none'`.
 - **Rôles** : vérifiés côté serveur sur chaque route et chaque mutation.
 - **Isolation entre entreprises** : `company_id` vient toujours du compte authentifié, jamais de
   la requête. Chaque référence (chantier, ouvrier, lot) est vérifiée dans la même entreprise.

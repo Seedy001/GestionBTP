@@ -16,6 +16,8 @@ async function login(page: Page) {
   await page.getByLabel('Numéro de téléphone').fill(FOREMAN.phone);
   await page.getByLabel('Mot de passe', { exact: true }).fill(FOREMAN.password);
   await page.getByRole('button', { name: 'Se connecter' }).click();
+  // Première connexion : la note sur les données personnelles s'affiche une fois.
+  await page.getByRole('button', { name: "J'ai lu" }).click();
   await expect(page.getByTestId('sync-indicator')).toHaveText('Tout est synchronisé');
   // Le service worker doit avoir mis l'interface en cache avant de couper le réseau.
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));

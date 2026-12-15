@@ -63,10 +63,19 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       (env.OTP_PROVIDER === 'console' ? new ConsoleOtpSender(app.log) : new DisabledOtpSender()),
   );
 
-  await app.register(helmet);
+  // L'API ne sert que du JSON et des fichiers : elle n'a besoin d'aucune ressource, et rien ne
+  // doit l'afficher dans un cadre. La politique de l'application web est posée au build (Vite).
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
+    },
+  });
   await app.register(cors, {
     origin: env.CORS_ORIGINS,
     methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    // Le cookie de session doit pouvoir voyager si l'API est sur une autre origine en développement.
+    credentials: true,
   });
   await app.register(rateLimit, {
     max: 600,

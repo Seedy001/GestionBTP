@@ -82,6 +82,17 @@ Le droit de **rectification** passe par les écrans existants (fiche ouvrier, co
   du personnel fixe un maximum ; la durée exacte et l'effacement automatique après départ sont à
   valider avec le comptable (voir [ASSUMPTIONS.md](ASSUMPTIONS.md), point 8).
 
+## Sécurité de la session et du navigateur
+
+- **Session** : le jeton de rafraîchissement est dans le cookie `cf_refresh` (`HttpOnly`,
+  `SameSite=Strict`, `Path=/`, `Secure` en production), posé à la connexion et à chaque
+  renouvellement, effacé à la déconnexion ou quand la session est refusée. Il n'apparaît plus
+  dans le corps des réponses ni dans le stockage du téléphone. Le jeton d'accès (15 minutes)
+  reste en mémoire ; après un redémarrage, l'application le redemande avec le cookie.
+  Les téléphones qui avaient gardé l'ancien jeton l'envoient une dernière fois, puis l'oublient.
+- **CSP** : voir `apps/web/csp.ts` (scripts, styles, polices et connexions limités à
+  l'application elle-même) et `apps/api/src/app.ts` (l'API n'autorise rien).
+
 ## Ce qui dépend de l'hébergeur
 
 À faire une fois l'hébergeur choisi, sans changer le code :
@@ -91,5 +102,10 @@ Le droit de **rectification** passe par les écrans existants (fiche ouvrier, co
    l'hébergeur, puis augmenter `PRIVACY_NOTICE_VERSION`.
 2. Déclaration auprès de la CDP (ou autorisation si les données partent hors du Sénégal).
 3. Tâche planifiée quotidienne pour `privacy:purge`.
-4. Sauvegardes : elles contiennent les données d'avant un effacement ; leur durée de rétention
+4. Proxy inverse : servir l'API sous `/api` sur le même domaine que l'application, en HTTPS
+   (le cookie de session est `Secure` en production et `SameSite=Strict`). Y poser aussi la
+   politique de l'application en en-tête HTTP, avec `frame-ancestors 'none'` qu'une balise
+   `<meta>` ne peut pas porter : la valeur est celle de `apps/web/csp.ts` suivie de
+   `; frame-ancestors 'none'`.
+5. Sauvegardes : elles contiennent les données d'avant un effacement ; leur durée de rétention
    (par exemple 30 jours) est à écrire dans la note.

@@ -67,14 +67,34 @@ export interface Account {
   deviceId: string;
 }
 
-const toAccount = (session: AuthResponse, deviceId: string): Account => ({
-  token: session.accessToken,
-  refreshToken: session.refreshToken,
-  userId: session.user.id,
-  companyId: session.company.id,
-  phone: session.user.phone,
-  deviceId,
+/** Jeton de rafraîchissement lu dans le cookie httpOnly posé par la réponse. */
+export function sessionCookieToken(res: { headers: Record<string, unknown> }): string {
+  const raw = res.headers['set-cookie'];
+  const cookies = Array.isArray(raw) ? (raw as string[]) : typeof raw === 'string' ? [raw] : [];
+  const cookie = cookies.find((c) => c.startsWith('cf_refresh='));
+  if (!cookie) throw new Error('Cookie de session absent de la réponse');
+  return decodeURIComponent(cookie.slice('cf_refresh='.length).split(';')[0]!);
+}
+
+/** En-tête Cookie présentant la session d'un compte, comme le ferait le navigateur. */
+export const sessionCookie = (account: Account) => ({
+  Cookie: `cf_refresh=${encodeURIComponent(account.refreshToken)}`,
 });
+
+const toAccount = (
+  res: { body: unknown; headers: Record<string, unknown> },
+  deviceId: string,
+): Account => {
+  const session = res.body as AuthResponse;
+  return {
+    token: session.accessToken,
+    refreshToken: sessionCookieToken(res),
+    userId: session.user.id,
+    companyId: session.company.id,
+    phone: session.user.phone,
+    deviceId,
+  };
+};
 
 /** Crée une entreprise et son patron. */
 export async function registerCompany(
@@ -92,7 +112,7 @@ export async function registerCompany(
       deviceId,
     })
     .expect(201);
-  return toAccount(res.body as AuthResponse, deviceId);
+  return toAccount(res, deviceId);
 }
 
 /** Crée un utilisateur dans l'entreprise du patron, puis le connecte. */
@@ -113,7 +133,7 @@ export async function login(
 ): Promise<Account> {
   const deviceId = `device-${uuidv7()}`;
   const res = await http(ctx).post('/auth/login').send({ phone, password, deviceId }).expect(200);
-  return toAccount(res.body as AuthResponse, deviceId);
+  return toAccount(res, deviceId);
 }
 
 /** Affecte un compte à un chantier (le chef de chantier ne pointe que sur ses chantiers). */
