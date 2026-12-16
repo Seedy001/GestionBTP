@@ -131,11 +131,13 @@ jobs:
           S3_TEST_SECRET_KEY: ci-photos-secret
         run: |
           # Versity S3 Gateway : la même image que le stockage des photos sur le serveur.
+          # Les deux dossiers doivent exister avant le démarrage : Docker les crée côté runner.
           docker run -d --name s3 -p 9000:9000 \
             -e ROOT_ACCESS_KEY="$S3_TEST_ACCESS_KEY" -e ROOT_SECRET_KEY="$S3_TEST_SECRET_KEY" \
+            -v "$RUNNER_TEMP/s3-data:/data" -v "$RUNNER_TEMP/s3-versions:/versions" \
             versity/versitygw:v1.12.0 \
             --port :9000 --region us-east-1 --health /health \
-            posix --versioning-dir /tmp/versions /tmp/vgw
+            posix --versioning-dir /versions /data
           for i in $(seq 1 30); do
             curl -s -o /dev/null http://localhost:9000/health && break
             sleep 1
