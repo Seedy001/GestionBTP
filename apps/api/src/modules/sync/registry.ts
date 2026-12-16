@@ -1,4 +1,11 @@
-import type { SyncEntity } from '@chantier/shared';
+import {
+  type MaterialRequestStatus,
+  type RejectionCode,
+  type Role,
+  type SyncEntity,
+  canDecideMaterialRequest,
+  materialRequestTransitionError,
+} from '@chantier/shared';
 import type { Db } from '../../db';
 
 /**
@@ -41,6 +48,10 @@ type ModelKey =
   | 'photo'
   | 'punchItem'
   | 'progressEntry'
+  | 'material'
+  | 'supplier'
+  | 'materialRequest'
+  | 'stockMovement'
   | 'user';
 
 /**
@@ -58,6 +69,24 @@ export interface MergeOutcome {
   data: Record<string, unknown>;
   /** Vrai si la fusion a remplacé une valeur différente (à signaler à l'utilisateur). */
   needsReview: boolean;
+}
+
+/** Contexte d'une écriture, pour les contrôles propres à une entité. */
+export interface CheckArgs {
+  db: Db;
+  companyId: string;
+  userId: string;
+  role: Role;
+  op: 'create' | 'update' | 'delete';
+  /** Ligne avant l'écriture ; `null` pour une création. */
+  before: DbRow | null;
+  /** Champs écrits (création ou modification) ; vide pour une suppression. */
+  data: Record<string, unknown>;
+}
+
+export interface CheckRefusal {
+  code: RejectionCode;
+  message: string;
 }
 
 export interface ServerEntityConfig {
@@ -89,6 +118,41 @@ export interface ServerEntityConfig {
   merge?: (existing: DbRow, incoming: Record<string, unknown>) => MergeOutcome;
   /** Élément verrouillé : modification refusée sauf rôle autorisé, avec trace d'audit. */
   isLocked?: (row: DbRow) => boolean;
+  /** Contrôle métier propre à l'entité (qui peut faire quoi, références dans un JSON…). */
+  check?: (args: CheckArgs) => Promise<CheckRefusal | null>;
+}
+
+/**
+ * Catalogue de l'entreprise (matériaux, fournisseurs) : tout rôle de terrain ajoute ce qui
+ * manque ; seul le bureau modifie ou supprime ce qu'un autre a saisi.
+ */
+async function catalogCheck({ role, userId, op, before }: CheckArgs): Promise<CheckRefusal | null> {
+  if (op === 'create' || canDecideMaterialRequest(role)) return null;
+  return before?.createdBy === userId
+    ? null
+    : { code: 'forbidden', message: 'catalogue géré par le bureau' };
+}
+
+/** Demande de matériaux : transitions permises au rôle, et matériaux demandés existants. */
+async function materialRequestCheck(args: CheckArgs): Promise<CheckRefusal | null> {
+  const { db, companyId, role, op, before, data } = args;
+  const refusal = materialRequestTransitionError(
+    role,
+    before ? { status: before.status as MaterialRequestStatus } : null,
+    data,
+    op,
+  );
+  if (refusal) return refusal;
+
+  const items = data.items as readonly { materialId: string }[] | undefined;
+  if (items) {
+    const ids = [...new Set(items.map((item) => item.materialId))];
+    const found = await db.material.count({
+      where: { id: { in: ids }, companyId, deletedAt: null },
+    });
+    if (found !== ids.length) return { code: 'invalid_reference', message: 'items' };
+  }
+  return null;
 }
 
 /** Texte du journal : les deux saisies sont gardées, l'une sous l'autre. */
@@ -267,5 +331,45 @@ export const SERVER_ENTITIES: Record<SyncEntity, ServerEntityConfig> = {
         needsReview: !revived && before !== after,
       };
     },
+  },
+  // Étape 6 : matériaux du chantier. Les colonnes de prix (prix indicatif, prix unitaire) ne
+  // font partie d'aucun schéma : elles ne sont ni reçues ni envoyées.
+  material: {
+    model: 'material',
+    dateOnlyFields: [],
+    references: {},
+    check: catalogCheck,
+  },
+  supplier: {
+    model: 'supplier',
+    dateOnlyFields: [],
+    references: {},
+    check: catalogCheck,
+  },
+  materialRequest: {
+    model: 'materialRequest',
+    dateOnlyFields: ['neededBy'],
+    serverFields: ['decidedAt'],
+    references: { projectId: 'project' },
+    check: materialRequestCheck,
+    // Heure de la décision du bureau ; effacée si la demande revient à « demandée ».
+    derive: (before, data) => {
+      if (!('status' in data) || data.status === before?.status) return {};
+      if (data.status === 'validee' || data.status === 'refusee') return { decidedAt: new Date() };
+      if (data.status === 'demandee') return { decidedAt: null };
+      return {};
+    },
+  },
+  stockMovement: {
+    model: 'stockMovement',
+    dateOnlyFields: ['date'],
+    references: {
+      projectId: 'project',
+      materialId: 'material',
+      supplierId: 'supplier',
+      lotId: 'lot',
+      materialRequestId: 'materialRequest',
+    },
+    softReferences: { voucherPhotoId: 'photo' },
   },
 };

@@ -5,7 +5,7 @@ import { AttendancePage } from '../features/attendance/AttendancePage';
 import { LoginPage } from '../features/auth/LoginPage';
 import { MorePage } from '../features/more/MorePage';
 import { PrivacyGate } from '../features/privacy/PrivacyGate';
-import { FinancesPage, StockPage } from '../features/placeholder/ComingSoonPages';
+import { FinancesPage } from '../features/placeholder/ComingSoonPages';
 import { ProjectsPage } from '../features/projects/ProjectsPage';
 import { TodayPage } from '../features/today/TodayPage';
 import { ValidationPage } from '../features/validation/ValidationPage';
@@ -57,6 +57,20 @@ const PlanningPage = lazy(() =>
   import('../features/site/PlanningPage').then((m) => ({ default: m.PlanningPage })),
 );
 
+// Stock et matériaux du chantier (étape 6).
+const StockPage = lazy(() =>
+  import('../features/stock/StockPage').then((m) => ({ default: m.StockPage })),
+);
+const MovementPage = lazy(() =>
+  import('../features/stock/MovementPage').then((m) => ({ default: m.MovementPage })),
+);
+const RequestsPage = lazy(() =>
+  import('../features/stock/RequestsPage').then((m) => ({ default: m.RequestsPage })),
+);
+const CatalogPage = lazy(() =>
+  import('../features/stock/CatalogPage').then((m) => ({ default: m.CatalogPage })),
+);
+
 export function App() {
   const { status } = useSession();
 
@@ -90,6 +104,9 @@ export function App() {
           <Route path="jours-feries" element={<HolidaysPage />} />
           <Route path="saisies-refusees" element={<RejectionsPage />} />
           <Route path="stock" element={<StockPage />} />
+          <Route path="stock/demandes" element={<RequestsPage />} />
+          <Route path="stock/catalogue" element={<CatalogPage />} />
+          <Route path="stock/:kind" element={<MovementPage />} />
           <Route path="finances" element={<FinancesPage />} />
           <Route path="plus" element={<MorePage />} />
           <Route path="confidentialite" element={<PrivacyNoticePage kind="account" />} />

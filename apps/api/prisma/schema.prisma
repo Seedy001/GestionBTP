@@ -72,12 +72,26 @@ enum MaterialUnit {
   unite
   litre
   m2
+  kg
+  /// Mètre linéaire (tuyau, câble, fer plat…).
+  ml
+  /// Chargement d'un camion (sable, gravier, latérite).
+  voyage
 }
 
 enum StockMovementType {
   entree
   sortie
   ajustement
+}
+
+/// Suivi d'une demande de matériaux du chef de chantier au bureau (étape 6).
+enum MaterialRequestStatus {
+  demandee
+  validee
+  refusee
+  livree
+  annulee
 }
 
 enum Weather {
@@ -180,6 +194,7 @@ model Company {
   budgets            Budget[]
   clientPayments     ClientPayment[]
   punchItems         PunchItem[]
+  materialRequests   MaterialRequest[]
   auditLogs          AuditLog[]
   syncMutations      SyncMutation[]
   publicHolidays     PublicHoliday[]
@@ -293,6 +308,7 @@ model Project {
   clientPayments     ClientPayment[]
   punchItems         PunchItem[]
   progressEntries    ProgressEntry[]
+  materialRequests   MaterialRequest[]
 
   @@index([companyId, serverSeq])
   @@map("projects")
@@ -593,24 +609,26 @@ model Material {
 }
 
 model StockMovement {
-  id             String            @id @db.Uuid
-  companyId      String            @map("company_id") @db.Uuid
-  projectId      String            @map("project_id") @db.Uuid
-  materialId     String            @map("material_id") @db.Uuid
-  type           StockMovementType
+  id                String            @id @db.Uuid
+  companyId         String            @map("company_id") @db.Uuid
+  projectId         String            @map("project_id") @db.Uuid
+  materialId        String            @map("material_id") @db.Uuid
+  type              StockMovementType
   /// Toujours positive pour une entrée ou une sortie ; signée pour un ajustement d'inventaire.
-  quantity       Decimal           @db.Decimal(14, 3)
+  quantity          Decimal           @db.Decimal(14, 3)
   /// Prix unitaire (FCFA), pour les entrées.
-  unitPrice      BigInt?           @map("unit_price")
-  supplierId     String?           @map("supplier_id") @db.Uuid
+  unitPrice         BigInt?           @map("unit_price")
+  supplierId        String?           @map("supplier_id") @db.Uuid
   /// Lot concerné, pour les sorties.
-  lotId          String?           @map("lot_id") @db.Uuid
+  lotId             String?           @map("lot_id") @db.Uuid
   /// Numéro du bon de livraison.
-  voucherNumber  String?           @map("voucher_number")
+  voucherNumber     String?           @map("voucher_number")
   /// Photo du bon (référence souple vers photos.id).
-  voucherPhotoId String?           @map("voucher_photo_id") @db.Uuid
-  date           DateTime          @db.Date
-  note           String?
+  voucherPhotoId    String?           @map("voucher_photo_id") @db.Uuid
+  /// Demande de matériaux à laquelle répond cette livraison (étape 6).
+  materialRequestId String?           @map("material_request_id") @db.Uuid
+  date              DateTime          @db.Date
+  note              String?
 
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
@@ -618,15 +636,48 @@ model StockMovement {
   createdBy String?   @map("created_by") @db.Uuid
   serverSeq BigInt    @default(0) @map("server_seq")
 
-  company  Company   @relation(fields: [companyId], references: [id])
-  project  Project   @relation(fields: [projectId], references: [id])
-  material Material  @relation(fields: [materialId], references: [id])
-  supplier Supplier? @relation(fields: [supplierId], references: [id])
-  lot      Lot?      @relation(fields: [lotId], references: [id])
+  company         Company          @relation(fields: [companyId], references: [id])
+  project         Project          @relation(fields: [projectId], references: [id])
+  material        Material         @relation(fields: [materialId], references: [id])
+  supplier        Supplier?        @relation(fields: [supplierId], references: [id])
+  lot             Lot?             @relation(fields: [lotId], references: [id])
+  materialRequest MaterialRequest? @relation(fields: [materialRequestId], references: [id])
 
   @@index([companyId, serverSeq])
   @@index([projectId, materialId, date])
+  @@index([materialRequestId])
   @@map("stock_movements")
+}
+
+/// Demande de matériaux du chef de chantier au bureau (étape 6). Quantités seulement, sans prix.
+model MaterialRequest {
+  id         String                @id @db.Uuid
+  companyId  String                @map("company_id") @db.Uuid
+  projectId  String                @map("project_id") @db.Uuid
+  /// Lignes demandées : [{ materialId, quantity }] (validées par @chantier/shared).
+  items      Json
+  /// Jour souhaité pour la livraison.
+  neededBy   DateTime?             @map("needed_by") @db.Date
+  note       String?
+  status     MaterialRequestStatus @default(demandee)
+  /// Réponse du bureau (motif d'un refus, quantité réduite…).
+  officeNote String?               @map("office_note")
+  /// Heure de la décision du bureau (validée ou refusée), posée par le serveur.
+  decidedAt  DateTime?             @map("decided_at") @db.Timestamptz(3)
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  serverSeq BigInt    @default(0) @map("server_seq")
+
+  company        Company         @relation(fields: [companyId], references: [id])
+  project        Project         @relation(fields: [projectId], references: [id])
+  stockMovements StockMovement[]
+
+  @@index([companyId, serverSeq])
+  @@index([projectId, status])
+  @@map("material_requests")
 }
 
 // ---------------------------------------------------------------------------

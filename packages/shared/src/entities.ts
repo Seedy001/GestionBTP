@@ -6,6 +6,7 @@ import type { Role } from './roles';
  *
  * Phase 0 : chantiers, lots, affectations, ouvriers et pointages.
  * Étape 5 : journal du jour, photos, réserves et relevés d'avancement des lots.
+ * Étape 6 : matériaux, fournisseurs, mouvements de stock (livraisons, sorties) et demandes.
  * Chaque étape suivante ajoute ses entités ici (une définition = un schéma de création,
  * un schéma de modification, une stratégie de conflit et des droits d'écriture).
  */
@@ -20,6 +21,10 @@ export const SYNC_ENTITIES = [
   'photo',
   'punchItem',
   'progressEntry',
+  'material',
+  'supplier',
+  'materialRequest',
+  'stockMovement',
 ] as const;
 export const syncEntitySchema = z.enum(SYNC_ENTITIES);
 export type SyncEntity = z.infer<typeof syncEntitySchema>;
@@ -244,6 +249,139 @@ export const progressEntryPatchSchema = atLeastOneField(
 );
 
 // ---------------------------------------------------------------------------
+// Matériaux du chantier (étape 6) : quantités seulement, jamais de prix
+// ---------------------------------------------------------------------------
+
+export const MATERIAL_UNITS = [
+  'sac',
+  'tonne',
+  'm3',
+  'm2',
+  'ml',
+  'kg',
+  'barre',
+  'unite',
+  'litre',
+  'voyage',
+] as const;
+export type MaterialUnit = (typeof MATERIAL_UNITS)[number];
+
+/** Quantité de matériau : trois décimales au plus (DECIMAL(14,3)). */
+const quantity = z
+  .number()
+  .positive()
+  .max(99_999_999)
+  .refine((value) => Math.abs(Math.round(value * 1000) - value * 1000) < 1e-6, {
+    message: 'trop_de_decimales',
+  });
+
+/**
+ * Matériau du catalogue de l'entreprise (ciment, fer de 10, sable…). Le prix indicatif de la
+ * table n'est pas synchronisé : l'application ne gère que des quantités.
+ */
+export const materialCreateSchema = z.strictObject({
+  name: shortText,
+  unit: z.enum(MATERIAL_UNITS),
+  /** Seuil d'alerte : le stock d'un chantier à ce niveau ou en dessous est signalé. */
+  alertThreshold: z.number().min(0).max(99_999_999).nullable().optional(),
+});
+export const materialPatchSchema = atLeastOneField(materialCreateSchema.partial());
+
+/** Fournisseur : un nom et un numéro, pour savoir qui livre. Aucun compte ni paiement. */
+export const supplierCreateSchema = z.strictObject({
+  name: shortText,
+  phone: optionalText(20),
+});
+export const supplierPatchSchema = atLeastOneField(supplierCreateSchema.partial());
+
+export const MATERIAL_REQUEST_STATUSES = [
+  'demandee',
+  'validee',
+  'refusee',
+  'livree',
+  'annulee',
+] as const;
+export type MaterialRequestStatus = (typeof MATERIAL_REQUEST_STATUSES)[number];
+
+export const materialRequestItemSchema = z.strictObject({
+  materialId: id,
+  quantity,
+});
+export type MaterialRequestItem = z.infer<typeof materialRequestItemSchema>;
+
+/**
+ * Demande de matériaux du chef de chantier au bureau. Suivi : demandée → validée (ou refusée)
+ * → livrée. Le chef de chantier peut l'annuler tant qu'elle n'est pas validée.
+ */
+export const materialRequestCreateSchema = z.strictObject({
+  projectId: id,
+  items: z
+    .array(materialRequestItemSchema)
+    .min(1)
+    .max(30)
+    .refine((items) => new Set(items.map((i) => i.materialId)).size === items.length, {
+      message: 'materiau_en_double',
+    }),
+  /** Jour souhaité pour la livraison. */
+  neededBy: isoDate.nullable().optional(),
+  note: optionalText(500),
+  status: z.enum(MATERIAL_REQUEST_STATUSES).optional(),
+  /** Réponse du bureau (motif d'un refus, quantité revue…). */
+  officeNote: optionalText(500),
+});
+export const materialRequestPatchSchema = atLeastOneField(
+  materialRequestCreateSchema.omit({ projectId: true }).partial(),
+);
+
+export const STOCK_MOVEMENT_TYPES = ['entree', 'sortie', 'ajustement'] as const;
+export type StockMovementType = (typeof STOCK_MOVEMENT_TYPES)[number];
+
+/**
+ * Mouvement de stock d'un chantier :
+ * - entree : livraison reçue (fournisseur, numéro et photo du bon, demande liée) ;
+ * - sortie : matériau utilisé (lot concerné) ;
+ * - ajustement : correction après comptage (quantité signée : + trouvé, - manquant).
+ */
+export const stockMovementCreateSchema = z
+  .strictObject({
+    projectId: id,
+    materialId: id,
+    type: z.enum(STOCK_MOVEMENT_TYPES),
+    /** Positive pour une entrée ou une sortie ; signée (jamais nulle) pour un ajustement. */
+    quantity: z.number().min(-99_999_999).max(99_999_999),
+    supplierId: id.nullable().optional(),
+    lotId: id.nullable().optional(),
+    voucherNumber: optionalText(60),
+    /** Photo du bon de livraison (référence souple vers photo.id). */
+    voucherPhotoId: id.nullable().optional(),
+    /** Demande à laquelle répond cette livraison. */
+    materialRequestId: id.nullable().optional(),
+    date: isoDate,
+    note: optionalText(500),
+  })
+  .superRefine((value, ctx) => {
+    const check = value.type === 'ajustement' ? Math.abs(value.quantity) : value.quantity;
+    if (!quantity.safeParse(check).success) {
+      ctx.addIssue({ code: 'custom', path: ['quantity'], message: 'quantite_invalide' });
+    }
+  });
+/** Un mouvement se corrige (quantité, bon, lot, note) ; il ne change ni de chantier, ni de matériau, ni de type. */
+export const stockMovementPatchSchema = atLeastOneField(
+  z
+    .strictObject({
+      quantity: z.number().min(-99_999_999).max(99_999_999),
+      supplierId: id.nullable(),
+      lotId: id.nullable(),
+      voucherNumber: optionalText(60),
+      voucherPhotoId: id.nullable(),
+      materialRequestId: id.nullable(),
+      date: isoDate,
+      note: optionalText(500),
+    })
+    .partial(),
+);
+
+// ---------------------------------------------------------------------------
 // Types des lignes telles que stockées sur le téléphone
 // ---------------------------------------------------------------------------
 
@@ -283,6 +421,14 @@ export type PunchItemRow = RowMeta &
     resolvedAt?: string | null;
   };
 export type ProgressEntryRow = RowMeta & z.infer<typeof progressEntryCreateSchema>;
+export type MaterialRow = RowMeta & z.infer<typeof materialCreateSchema>;
+export type SupplierRow = RowMeta & z.infer<typeof supplierCreateSchema>;
+export type MaterialRequestRow = RowMeta &
+  z.infer<typeof materialRequestCreateSchema> & {
+    /** Heure de la décision du bureau (validée ou refusée), posée par le serveur. */
+    decidedAt?: string | null;
+  };
+export type StockMovementRow = RowMeta & z.infer<typeof stockMovementCreateSchema>;
 
 export interface EntityRowMap {
   project: ProjectRow;
@@ -295,6 +441,10 @@ export interface EntityRowMap {
   photo: PhotoRow;
   punchItem: PunchItemRow;
   progressEntry: ProgressEntryRow;
+  material: MaterialRow;
+  supplier: SupplierRow;
+  materialRequest: MaterialRequestRow;
+  stockMovement: StockMovementRow;
 }
 
 // ---------------------------------------------------------------------------
@@ -354,4 +504,14 @@ export const ENTITY_DEFINITIONS: Record<SyncEntity, EntityDefinition> = {
   photo: define(photoCreateSchema, photoPatchSchema, FIELD_WRITERS),
   punchItem: define(punchItemCreateSchema, punchItemPatchSchema, FIELD_WRITERS),
   progressEntry: define(progressEntryCreateSchema, progressEntryPatchSchema, FIELD_WRITERS),
+  // Étape 6 : matériaux du chantier, en quantités seulement (aucun champ de prix synchronisé).
+  // Catalogue de l'entreprise : le chef de chantier peut ajouter un matériau ou un fournisseur
+  // qui manque ; seuls le patron et le conducteur de travaux modifient ou suppriment ceux des
+  // autres (contrôlé par le serveur).
+  material: define(materialCreateSchema, materialPatchSchema, FIELD_WRITERS),
+  supplier: define(supplierCreateSchema, supplierPatchSchema, FIELD_WRITERS),
+  // Le chef de chantier demande ; le bureau (patron, conducteur de travaux) valide ou refuse.
+  // Les transitions permises à chaque rôle sont dans `materialRequestTransitionError`.
+  materialRequest: define(materialRequestCreateSchema, materialRequestPatchSchema, FIELD_WRITERS),
+  stockMovement: define(stockMovementCreateSchema, stockMovementPatchSchema, FIELD_WRITERS),
 };

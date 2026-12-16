@@ -1,24 +1,43 @@
 import {
   type LotRow,
+  type MaterialRequestRow,
+  type MaterialRow,
+  type StockMovementLike,
   type ProgressEntryRow,
   type PunchItemRow,
   isDueSoon,
   isPunchItemOverdue,
   lotSchedule,
 } from '@chantier/shared';
+import { stockLines } from '../stock/stockData';
 
 export type SiteAlert =
   | { kind: 'lotLate'; id: string; name: string; daysLate: number; gap: number | null }
   | { kind: 'lotEndSoon'; id: string; name: string; date: string }
   | { kind: 'punchOverdue'; id: string; name: string; date: string }
-  | { kind: 'punchDueSoon'; id: string; name: string; date: string };
+  | { kind: 'punchDueSoon'; id: string; name: string; date: string }
+  | { kind: 'stockNegative'; id: string; name: string }
+  | { kind: 'stockLow'; id: string; name: string }
+  | { kind: 'requestPending'; id: string; name: string; date: string; count: number };
 
 const ORDER: Record<SiteAlert['kind'], number> = {
   punchOverdue: 0,
   lotLate: 1,
-  punchDueSoon: 2,
-  lotEndSoon: 3,
+  stockNegative: 2,
+  requestPending: 3,
+  punchDueSoon: 4,
+  stockLow: 5,
+  lotEndSoon: 6,
 };
+
+/** Alertes du stock et des demandes de matériaux (étape 6). */
+export interface StockAlertInput {
+  materials: readonly MaterialRow[];
+  movements: readonly StockMovementLike[];
+  requests: readonly MaterialRequestRow[];
+  /** Le bureau voit en plus les demandes qui attendent sa décision. */
+  office: boolean;
+}
 
 /**
  * Ce qui mérite l'attention du chef de chantier aujourd'hui : lots en retard, réserves dont la
@@ -30,6 +49,7 @@ export function siteAlerts(input: {
   punchItems: readonly PunchItemRow[];
   today: string;
   threshold: number;
+  stock?: StockAlertInput;
 }): SiteAlert[] {
   const alerts: SiteAlert[] = [];
   for (const lot of input.lots) {
@@ -72,6 +92,28 @@ export function siteAlerts(input: {
         name: item.description,
         date: item.dueDate,
       });
+    }
+  }
+  if (input.stock) {
+    // Stock négatif : à recompter ; sous le seuil d'alerte : à commander.
+    for (const line of stockLines(input.stock.materials, input.stock.movements)) {
+      if (line.state === 'negative') {
+        alerts.push({ kind: 'stockNegative', id: line.material.id, name: line.material.name });
+      } else if (line.state === 'low') {
+        alerts.push({ kind: 'stockLow', id: line.material.id, name: line.material.name });
+      }
+    }
+    if (input.stock.office) {
+      for (const request of input.stock.requests) {
+        if (request.deletedAt || (request.status ?? 'demandee') !== 'demandee') continue;
+        alerts.push({
+          kind: 'requestPending',
+          id: request.id,
+          name: '',
+          date: request.createdAt.slice(0, 10),
+          count: request.items.length,
+        });
+      }
     }
   }
   return alerts.sort(

@@ -119,6 +119,13 @@ choisi (hypothèse n° 61), et le stockage des photos chez l'hébergeur
   livrée).
 - Aucun prix ni paiement fournisseur : quantités seulement.
 
+**Fait (décembre 2026) :** onglet Stock hors ligne par chantier (reste par matériau, stock bas
+et stock à recompter signalés sur « Aujourd'hui »), livraison reçue avec fournisseur, numéro
+et photo du bon, sorties par lot, comptage, catalogue des matériaux et fournisseurs, demandes
+de matériaux du chef de chantier avec validation ou refus du bureau et passage à « livrée »
+à l'arrivée des livraisons, données de démonstration. Aucun prix n'est synchronisé
+(hypothèses n° 63 à 70).
+
 ## Étape 7 · Avancement par lot et page de lecture pour le client (#5)
 
 - Avancement par lot en quantités faites (unité, quantité prévue, quantité faite), sans prix.

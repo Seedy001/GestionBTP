@@ -256,16 +256,48 @@ Mode d'emploi complet : [EXPLOITATION.md](EXPLOITATION.md).
 62. **Heure de Dakar = UTC** : le jour d'une photo est celui de son heure de prise de vue en
     UTC, qui est l'heure de Dakar.
 
+## Choix de l'étape 6 (matériaux, livraisons, demandes) — DÉCISION
+
+63. **Quantités seulement** : les prix déjà prévus dans la base (prix indicatif d'un matériau,
+    prix unitaire d'une livraison) ne font pas partie de la synchronisation. Le téléphone ne
+    peut ni les envoyer ni les recevoir, même pour le patron ; ils restent vides.
+64. **Catalogue commun à l'entreprise** : matériaux et fournisseurs servent à tous les
+    chantiers et sont visibles de tous les rôles. Le chef de chantier en ajoute sur place
+    (une livraison ne doit pas attendre le bureau) ; il ne modifie que ceux qu'il a créés, le
+    bureau (patron, conducteur de travaux) gère le reste. Le comptable consulte seulement.
+65. **Unités** : sac, tonne, m³, m², mètre linéaire, kilo, barre, unité, litre et voyage
+    (camion de sable ou de gravier). Quantités à 3 décimales au plus.
+66. **Stock calculé** : le reste d'un matériau sur un chantier = livraisons − sorties +
+    corrections de comptage. Un comptage enregistre l'écart avec le reste théorique (il ne
+    remplace rien). Un stock négatif reste possible (saisies hors ligne sur deux téléphones)
+    et s'affiche « à recompter ». Le seuil d'alerte d'un matériau, s'il est rempli, signale un
+    stock bas sur « Aujourd'hui ».
+67. **Demandes de matériaux** : le chef de chantier demande un ou plusieurs matériaux (sans
+    doublon, 30 au plus), avec une date souhaitée et une précision. Il peut la modifier,
+    l'annuler ou la supprimer tant que le bureau n'a pas répondu. Le bureau valide ou refuse,
+    avec une réponse écrite facultative ; l'heure de la décision est posée par le serveur.
+    Le bureau peut revenir sur sa décision. Suivi : demandée, validée, refusée, livrée,
+    annulée.
+68. **Livraison d'une demande** : une livraison reçue peut être rattachée à une demande du
+    même chantier. Quand tout ce qui était demandé est arrivé, une demande validée passe
+    d'elle-même à « livrée » ; le chef de chantier peut aussi la dire livrée (livraison
+    enregistrée sans rattachement). Une demande encore « demandée » ne passe pas à « livrée »
+    sans décision du bureau.
+69. **Bon de livraison** : numéro et photo facultatifs ; la photo rejoint les photos du
+    chantier (légende « Bon de livraison n° … ») et suit leurs règles (hypothèse n° 58).
+70. **Commande au fournisseur** : hors de l'application. « Validée » veut dire que le bureau
+    s'occupe de la commande ; l'application ne l'envoie pas au fournisseur.
+
 ## Limites connues de la Phase 0
 
-- 10 entités sont synchronisées (chantiers, lots, affectations d'utilisateurs et d'ouvriers,
-  ouvriers, pointages, journaux, photos, réserves, relevés d'avancement). Le schéma contient
+- 14 entités sont synchronisées (chantiers, lots, affectations d'utilisateurs et d'ouvriers,
+  ouvriers, pointages, journaux, photos, réserves, relevés d'avancement, matériaux,
+  fournisseurs, demandes de matériaux, mouvements de stock). Le schéma contient
   toutes les tables ; chaque étape branchera les siennes.
 - Une modification refusée par le serveur reste affichée localement, signalée dans « Plus »,
   jusqu'à ce que l'utilisateur la renvoie ou l'annule (retour à la version serveur, étape 1).
 - La validation des pointages se fait depuis « Aujourd'hui » → « Valider les pointages ». Un
   pointage « à vérifier » d'un jour passé se corrige dans l'écran de pointage (choix du jour).
-- Les données de démo ne couvrent pas encore les livraisons (étape 6).
-- Le JavaScript initial pèse environ 254 Ko gzip pour un budget de 300 Ko. Les écrans de
+- Le JavaScript initial pèse environ 259 Ko gzip pour un budget de 300 Ko. Les écrans de
   gestion (chantiers, ouvriers, comptes, paie, réglages) et ceux du chantier (journal, photos, réserves,
-  planning) sont chargés à la demande, et gardés sur le téléphone pour le hors ligne.
+  planning, stock) sont chargés à la demande, et gardés sur le téléphone pour le hors ligne.

@@ -2,6 +2,8 @@ import type {
   AttendanceRow,
   DailyReportRow,
   LotRow,
+  MaterialRequestRow,
+  MaterialRow,
   MutationOp,
   ProjectMemberRow,
   ProjectRow,
@@ -10,6 +12,8 @@ import type {
   ProjectWorkerRow,
   PunchItemRow,
   RejectionCode,
+  StockMovementRow,
+  SupplierRow,
   SyncEntity,
   WorkerRow,
 } from '@chantier/shared';
@@ -89,6 +93,10 @@ export class LocalDb extends Dexie {
   photo!: Table<PhotoRow, string>;
   punchItem!: Table<PunchItemRow, string>;
   progressEntry!: Table<ProgressEntryRow, string>;
+  material!: Table<MaterialRow, string>;
+  supplier!: Table<SupplierRow, string>;
+  materialRequest!: Table<MaterialRequestRow, string>;
+  stockMovement!: Table<StockMovementRow, string>;
   photoFile!: Table<PhotoFileEntry, string>;
   outbox!: Table<OutboxEntry, number>;
   meta!: Table<MetaEntry, string>;
@@ -114,6 +122,13 @@ export class LocalDb extends Dexie {
       punchItem: 'id, projectId, status',
       progressEntry: 'id, projectId, lotId',
       photoFile: 'id, uploaded, storedAt',
+    });
+    // Étape 6 : catalogue des matériaux et fournisseurs, demandes, mouvements de stock.
+    this.version(3).stores({
+      material: 'id, name',
+      supplier: 'id, name',
+      materialRequest: 'id, projectId, status',
+      stockMovement: 'id, projectId, materialId, materialRequestId',
     });
   }
 

@@ -20,6 +20,8 @@ import { useCompanySettings } from '../../lib/settings';
 import { useSession } from '../../sync/hooks';
 import { db } from '../../sync/runtime';
 import { type SiteAlert, siteAlerts } from '../site/alerts';
+import { useCanWrite } from '../site/access';
+import { useIsOffice } from '../stock/stockParts';
 
 /** Actions du chantier, à un appui. */
 const SITE_ACTIONS: { key: string; to: string; icon: LucideIcon }[] = [
@@ -29,17 +31,15 @@ const SITE_ACTIONS: { key: string; to: string; icon: LucideIcon }[] = [
   { key: 'today.actions.planning', to: '/planning', icon: CalendarRange },
 ];
 
-/** Actions des étapes suivantes : visibles (l'utilisateur voit ce qui arrive) mais inactives. */
-const UPCOMING: { key: string; icon: LucideIcon }[] = [
-  { key: 'today.actions.delivery', icon: Truck },
-];
-
 /** Où mène chaque alerte. */
 const ALERT_LINKS: Record<SiteAlert['kind'], string> = {
   lotLate: '/planning',
   lotEndSoon: '/planning',
   punchOverdue: '/reserves',
   punchDueSoon: '/reserves',
+  stockNegative: '/stock',
+  stockLow: '/stock',
+  requestPending: '/stock/demandes',
 };
 
 /** Alertes affichées au plus sur l'accueil (les plus urgentes). */
@@ -52,6 +52,8 @@ export function TodayPage() {
   const { user } = useSession();
   const today = todayInDakar();
   const { budgetAlertThreshold } = useCompanySettings();
+  const office = useIsOffice();
+  const canReceive = useCanWrite('stockMovement');
 
   const progress = useLiveQuery(async () => {
     if (!active) return null;
@@ -67,13 +69,23 @@ export function TodayPage() {
 
   const alerts = useLiveQuery(async () => {
     if (!active) return [];
-    const [lots, entries, punchItems] = await Promise.all([
+    const [lots, entries, punchItems, materials, movements, requests] = await Promise.all([
       db.lot.where('projectId').equals(active.id).toArray(),
       db.progressEntry.where('projectId').equals(active.id).toArray(),
       db.punchItem.where('projectId').equals(active.id).toArray(),
+      db.material.toArray(),
+      db.stockMovement.where('projectId').equals(active.id).toArray(),
+      db.materialRequest.where('projectId').equals(active.id).toArray(),
     ]);
-    return siteAlerts({ lots, entries, punchItems, today, threshold: budgetAlertThreshold });
-  }, [active?.id, today, budgetAlertThreshold]);
+    return siteAlerts({
+      lots,
+      entries,
+      punchItems,
+      today,
+      threshold: budgetAlertThreshold,
+      stock: { materials, movements, requests, office },
+    });
+  }, [active?.id, today, budgetAlertThreshold, office]);
 
   if (projects === undefined) return null; // lecture de la base locale (quelques millisecondes)
 
@@ -155,19 +167,15 @@ export function TodayPage() {
           </Link>
         ))}
 
-        {UPCOMING.map(({ key, icon: ActionIcon }) => (
-          <div
-            key={key}
-            aria-disabled="true"
-            className="col-span-2 flex min-h-20 items-center justify-center gap-3 rounded-2xl border-2 border-line bg-paper text-muted"
+        {canReceive && (
+          <Link
+            to="/stock/livraison"
+            className="col-span-2 flex min-h-20 items-center gap-4 rounded-2xl border-2 border-ink bg-paper px-5 active:bg-surface"
           >
-            <ActionIcon aria-hidden="true" className="size-7" strokeWidth={2} />
-            <span className="text-lg font-bold">{t(key)}</span>
-            <span className="rounded-full bg-surface px-2 py-0.5 text-xs font-semibold">
-              {t('common.soon')}
-            </span>
-          </div>
-        ))}
+            <Truck aria-hidden="true" className="size-9 shrink-0" strokeWidth={2} />
+            <span className="text-xl font-extrabold">{t('today.actions.delivery')}</span>
+          </Link>
+        )}
       </div>
 
       {alerts && alerts.length > 0 && (
@@ -181,7 +189,9 @@ export function TodayPage() {
                 <Link
                   to={ALERT_LINKS[alert.kind]}
                   className={`flex min-h-14 items-center gap-3 rounded-xl border-2 px-4 py-2 ${
-                    alert.kind === 'lotLate' || alert.kind === 'punchOverdue'
+                    alert.kind === 'lotLate' ||
+                    alert.kind === 'punchOverdue' ||
+                    alert.kind === 'stockNegative'
                       ? 'border-danger bg-danger-soft'
                       : 'border-warn bg-warn-soft'
                   }`}
@@ -218,5 +228,14 @@ function alertText(
       return t('today.watch.punchOverdue', { name: alert.name, date: formatDate(alert.date) });
     case 'punchDueSoon':
       return t('today.watch.punchDueSoon', { name: alert.name, date: formatDate(alert.date) });
+    case 'stockNegative':
+      return t('today.watch.stockNegative', { name: alert.name });
+    case 'stockLow':
+      return t('today.watch.stockLow', { name: alert.name });
+    case 'requestPending':
+      return t('today.watch.requestPending', {
+        count: alert.count,
+        date: formatDate(alert.date),
+      });
   }
 }
