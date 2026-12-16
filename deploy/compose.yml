@@ -23,6 +23,14 @@ x-api-env: &api-env
   SENTRY_DSN: ${SENTRY_DSN:-}
   SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
   APP_RELEASE: ${IMAGE_TAG:-local}
+  # Photos de chantier : stockage compatible S3 (celui de l'hébergeur, ou un serveur S3 local
+  # avec le profil « photos-local »). Voir docs/EXPLOITATION.md, partie 5.
+  S3_ENDPOINT: ${S3_ENDPOINT:-}
+  S3_REGION: ${S3_REGION:-auto}
+  S3_BUCKET: ${S3_BUCKET:?à définir dans .env}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?à définir dans .env}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?à définir dans .env}
+  S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
 
 services:
   postgres:
@@ -42,6 +50,44 @@ services:
       retries: 10
     <<: *logs
 
+  # Stockage des photos sur ce serveur, si l'hébergeur n'a pas de stockage objet :
+  # COMPOSE_PROFILES=photos-local dans .env. Serveur compatible S3 (Versity S3 Gateway) ;
+  # photos dans le volume « photos-data », anciennes versions dans « photos-versions ».
+  s3:
+    image: ${S3_LOCAL_IMAGE:-versity/versitygw:v1.12.0}
+    profiles: ['photos-local']
+    restart: unless-stopped
+    command:
+      [
+        '--port',
+        ':9000',
+        '--region',
+        '${S3_REGION:-us-east-1}',
+        'posix',
+        '--versioning-dir',
+        '/versions',
+        '/data',
+      ]
+    environment:
+      ROOT_ACCESS_KEY: ${S3_ACCESS_KEY:?à définir dans .env}
+      ROOT_SECRET_KEY: ${S3_SECRET_KEY:?à définir dans .env}
+    # Aucun port publié : seule l'API y accède.
+    volumes:
+      - photos-data:/data
+      - photos-versions:/versions
+    <<: *logs
+
+  # À chaque démarrage : vérifie le stockage des photos, crée le compartiment et active le
+  # versionnage. S'il échoue, l'API ne démarre pas (et deploy.sh revient en arrière).
+  photos-init:
+    image: ${API_IMAGE:-chantierfacile-api}:${IMAGE_TAG:-local}
+    restart: on-failure:5
+    environment: *api-env
+    command: ['node', 'dist/scripts/setup-photo-bucket.js']
+    depends_on:
+      s3: { condition: service_started, required: false }
+    <<: *logs
+
   api:
     image: ${API_IMAGE:-chantierfacile-api}:${IMAGE_TAG:-local}
     build: { context: .., dockerfile: apps/api/Dockerfile }
@@ -49,6 +95,7 @@ services:
     environment: *api-env
     depends_on:
       postgres: { condition: service_healthy }
+      photos-init: { condition: service_completed_successfully }
     healthcheck:
       test:
         - CMD
@@ -112,5 +159,7 @@ services:
 
 volumes:
   postgres-data:
+  photos-data:
+  photos-versions:
   caddy-data:
   caddy-config:

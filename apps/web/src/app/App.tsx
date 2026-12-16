@@ -43,6 +43,20 @@ const RejectionsPage = lazy(() =>
   import('../features/operations/RejectionsPage').then((m) => ({ default: m.RejectionsPage })),
 );
 
+// Écrans du chantier (étape 5) : précachés par l'application hors ligne comme le reste.
+const JournalPage = lazy(() =>
+  import('../features/site/JournalPage').then((m) => ({ default: m.JournalPage })),
+);
+const PhotosPage = lazy(() =>
+  import('../features/site/PhotosPage').then((m) => ({ default: m.PhotosPage })),
+);
+const PunchListPage = lazy(() =>
+  import('../features/site/PunchListPage').then((m) => ({ default: m.PunchListPage })),
+);
+const PlanningPage = lazy(() =>
+  import('../features/site/PlanningPage').then((m) => ({ default: m.PlanningPage })),
+);
+
 export function App() {
   const { status } = useSession();
 
@@ -60,6 +74,10 @@ export function App() {
           <Route index element={<TodayPage />} />
           <Route path="pointage" element={<AttendancePage />} />
           <Route path="validation" element={<ValidationPage />} />
+          <Route path="journal" element={<JournalPage />} />
+          <Route path="photos" element={<PhotosPage />} />
+          <Route path="reserves" element={<PunchListPage />} />
+          <Route path="planning" element={<PlanningPage />} />
           <Route path="chantiers" element={<ProjectsPage />} />
           <Route path="chantiers/nouveau" element={<ProjectFormPage />} />
           <Route path="chantiers/:id" element={<ProjectFormPage />} />

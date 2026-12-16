@@ -1,6 +1,7 @@
 import {
   type AttendanceStatus,
   type PayPeriodDetail,
+  type Weather,
   addDaysIso,
   formatDate,
   formatFcfa,
@@ -254,6 +255,106 @@ export function payrollStatement(input: {
     signatures: ['Établi par', 'Visa du patron'],
     fileName: safeFileName(`paie-${input.projectName}-${period.from}-${period.to}`),
     sheetName: 'Paie',
+    generatedAt: input.generatedAt,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Journal de chantier (étape 5)
+// ---------------------------------------------------------------------------------------------
+
+const WEATHER_LABELS: Record<Weather, string> = {
+  ensoleille: 'Ensoleillé',
+  nuageux: 'Nuageux',
+  pluie: 'Pluie',
+};
+
+const PRESENCE_LABELS: Record<AttendanceStatus, string> = {
+  present: 'Présent',
+  demi_journee: 'Demi-journée',
+  retard: 'En retard',
+  absent: 'Absent',
+};
+
+export interface DailyReportInput {
+  header: DocumentHeader;
+  projectName: string;
+  date: string;
+  report: {
+    weather: Weather | null;
+    headcount: number | null;
+    workDone: string | null;
+    incidents: string | null;
+    observations: string | null;
+  } | null;
+  /** Pointages du jour, avec le nom de l'ouvrier. */
+  attendances: {
+    name: string;
+    trade: string | null;
+    status: AttendanceStatus;
+    lateMinutes: number;
+  }[];
+  /** Réserves ouvertes du chantier. */
+  openPunchItems: number;
+  photos: { data: Buffer; caption: string }[];
+  /** Photos du jour qui n'ont pas pu être mises dans le PDF (fichier pas encore envoyé…). */
+  missingPhotos: number;
+  generatedAt: Date;
+}
+
+/**
+ * Journal de chantier d'une journée, à partager (WhatsApp, courriel) : météo, effectif,
+ * travaux, incidents, ouvriers pointés et photos du jour. Aucun montant.
+ */
+export function dailyReportDocument(input: DailyReportInput): TableDocument {
+  const { report } = input;
+  const present = input.attendances.filter((a) => a.status !== 'absent');
+  const headcount = report?.headcount ?? present.length;
+  const rows: Cell[][] = [...input.attendances]
+    .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+    .map((a) => [
+      a.name,
+      a.trade ?? '',
+      a.status === 'retard' && a.lateMinutes > 0
+        ? `${PRESENCE_LABELS.retard} (${a.lateMinutes} min)`
+        : PRESENCE_LABELS[a.status],
+    ]);
+  const notes: string[] = [];
+  if (!report) notes.push('Aucun journal saisi pour ce jour : seuls les pointages sont repris.');
+  if (input.openPunchItems > 0) {
+    notes.push(`Réserves ouvertes sur le chantier : ${input.openPunchItems}.`);
+  }
+  if (input.missingPhotos > 0) {
+    notes.push(
+      `${input.missingPhotos} photo(s) du jour pas encore arrivée(s) sur le serveur : non reprise(s) ici.`,
+    );
+  }
+  return {
+    header: input.header,
+    title: 'Journal de chantier',
+    subtitle: [
+      `Chantier : ${input.projectName}`,
+      `Date : ${formatDate(input.date)}`,
+      `Météo : ${report?.weather ? WEATHER_LABELS[report.weather] : 'non renseignée'} · Effectif : ${headcount}`,
+    ],
+    sections: [
+      { title: 'Travaux réalisés', text: report?.workDone ?? '' },
+      { title: 'Incidents', text: report?.incidents ?? '' },
+      { title: 'Observations', text: report?.observations ?? '' },
+    ],
+    tableTitle: `Pointage du jour (${present.length} présent(s))`,
+    columns: [
+      { label: 'Ouvrier', width: 5 },
+      { label: 'Métier', width: 3 },
+      { label: 'Présence', width: 3 },
+    ],
+    rows: rows.length > 0 ? rows : [['Aucun pointage ce jour', '', '']],
+    notes,
+    images: input.photos,
+    landscape: false,
+    signatures: ['Chef de chantier', 'Conducteur de travaux'],
+    fileName: safeFileName(`journal-${input.projectName}-${input.date}`),
+    sheetName: 'Journal',
     generatedAt: input.generatedAt,
   };
 }

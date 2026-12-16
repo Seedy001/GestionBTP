@@ -48,7 +48,16 @@ export async function shareOrDownload(
  * Deux boutons pour un document : « Partager » (PDF, vers WhatsApp) et « Excel ».
  * `path` est la route d'export sans le format ; `title` sert au partage et au nom de secours.
  */
-export function ExportButtons({ path, title }: { path: string; title: string }) {
+export function ExportButtons({
+  path,
+  title,
+  formats = ['pdf', 'xlsx'],
+}: {
+  path: string;
+  title: string;
+  /** Formats proposés (le journal de chantier n'existe qu'en PDF). */
+  formats?: readonly ('pdf' | 'xlsx')[];
+}) {
   const { t } = useTranslation();
   const online = useOnline();
   const [busy, setBusy] = useState<'pdf' | 'xlsx' | null>(null);
@@ -78,18 +87,22 @@ export function ExportButtons({ path, title }: { path: string; title: string }) 
 
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-2 gap-3">
-        <Button icon={Share2} disabled={!online || busy !== null} onClick={() => void run('pdf')}>
-          {busy === 'pdf' ? t('exports.preparing') : t('exports.share')}
-        </Button>
-        <Button
-          variant="secondary"
-          icon={FileSpreadsheet}
-          disabled={!online || busy !== null}
-          onClick={() => void run('xlsx')}
-        >
-          {busy === 'xlsx' ? t('exports.preparing') : t('exports.excel')}
-        </Button>
+      <div className={`grid gap-3 ${formats.length > 1 ? 'grid-cols-2' : ''}`}>
+        {formats.includes('pdf') && (
+          <Button icon={Share2} disabled={!online || busy !== null} onClick={() => void run('pdf')}>
+            {busy === 'pdf' ? t('exports.preparing') : t('exports.share')}
+          </Button>
+        )}
+        {formats.includes('xlsx') && (
+          <Button
+            variant="secondary"
+            icon={FileSpreadsheet}
+            disabled={!online || busy !== null}
+            onClick={() => void run('xlsx')}
+          >
+            {busy === 'xlsx' ? t('exports.preparing') : t('exports.excel')}
+          </Button>
+        )}
       </div>
       {!online && <p className="text-sm text-muted">{t('exports.offline')}</p>}
       {message && <Alert tone={message.tone}>{message.text}</Alert>}

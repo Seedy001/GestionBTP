@@ -38,6 +38,8 @@ export interface SyncReport {
   rejected: number;
   /** Changements reçus du serveur. */
   pulled: number;
+  /** Fichiers de photos envoyés. */
+  photosUploaded: number;
 }
 
 export interface SyncClientOptions {
@@ -60,6 +62,9 @@ const META_DEVICE = 'deviceId';
 const META_USER = 'userId';
 const META_LAST_SYNC = 'lastSyncedAt';
 const META_SCOPE = 'scope';
+
+/** Photos déjà envoyées gardées en cache pour l'affichage hors ligne (les plus récentes). */
+export const PHOTO_CACHE_LIMIT = 150;
 
 /** Au-delà, une saisie qui attend l'envoi est signalée : le téléphone doit retrouver du réseau. */
 export const PENDING_ALERT_MS = 24 * 60 * 60 * 1000;
@@ -137,11 +142,14 @@ export class SyncClient {
     const current = await this.db.getMeta<string>(META_USER);
     if (current === userId) return 'same';
     if (current) {
-      const pending = await this.db.outbox.count();
+      const pending =
+        (await this.db.outbox.count()) +
+        (await this.db.photoFile.where('uploaded').equals(0).count());
       if (pending > 0) throw new PendingDataError(pending);
     }
     await this.db.transaction('rw', this.db.tables, async () => {
       for (const entity of SYNC_ENTITIES) await this.db.entityTable(entity).clear();
+      await this.db.photoFile.clear();
       await this.db.meta.delete(META_CURSOR);
       await this.db.meta.delete(META_LAST_SYNC);
       await this.db.meta.delete(META_SCOPE);
@@ -180,6 +188,60 @@ export class SyncClient {
       await this.enqueue({ entity, op: 'create', entityId: id, payload, baseSeq: null }, timestamp);
     });
     return id;
+  }
+
+  /**
+   * Enregistre une photo prise sur le téléphone : sa fiche (synchronisée comme le reste) et son
+   * fichier (envoyé à part, une fois la fiche acceptée par le serveur), dans une seule transaction.
+   */
+  async addPhoto(
+    input: CreateInput<'photo'>,
+    file: { data: ArrayBuffer; type: string },
+    options: { id?: string } = {},
+  ): Promise<string> {
+    const id = options.id ?? uuidv7();
+    await this.db.transaction(
+      'rw',
+      [this.db.photo, this.db.photoFile, this.db.outbox, this.db.meta],
+      async () => {
+        await this.create('photo', input, { id });
+        await this.db.photoFile.put({
+          id,
+          data: file.data,
+          type: file.type,
+          uploaded: 0,
+          storedAt: this.now().toISOString(),
+        });
+      },
+    );
+    return id;
+  }
+
+  /**
+   * Fichier d'une photo : celui du téléphone s'il est là, sinon téléchargé puis gardé en cache.
+   * Renvoie null hors ligne ou si le fichier n'est pas encore arrivé sur le serveur.
+   */
+  async photoFile(id: string): Promise<{ data: ArrayBuffer; type: string } | null> {
+    const local = await this.db.photoFile.get(id);
+    if (local) return { data: local.data, type: local.type };
+    if (!this.transport.downloadPhoto) return null;
+    try {
+      const file = await this.transport.downloadPhoto(id);
+      await this.db.photoFile.put({
+        id,
+        ...file,
+        uploaded: 1,
+        storedAt: this.now().toISOString(),
+      });
+      return file;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Nombre de photos prises ici et pas encore envoyées. */
+  async pendingPhotoCount(): Promise<number> {
+    return this.db.photoFile.where('uploaded').equals(0).count();
   }
 
   /** Modifie une ligne : seuls les champs fournis sont changés (et envoyés). */
@@ -269,11 +331,12 @@ export class SyncClient {
   }
 
   private async runSync(): Promise<SyncReport> {
-    const report: SyncReport = { pushed: 0, merged: 0, rejected: 0, pulled: 0 };
+    const report: SyncReport = { pushed: 0, merged: 0, rejected: 0, pulled: 0, photosUploaded: 0 };
     this.setStatus({ phase: 'syncing' });
     try {
       await this.pushAll(report);
       await this.pullAll(report);
+      await this.uploadPhotos(report);
       const lastSyncedAt = this.now().toISOString();
       await this.db.setMeta(META_LAST_SYNC, lastSyncedAt);
       this.setStatus({ phase: 'idle', lastError: null, lastSyncedAt });
@@ -383,6 +446,57 @@ export class SyncClient {
     }
   }
 
+  /**
+   * Envoie les fichiers des photos prises ici, une par une (une photo à la fois en 3G).
+   * Une photo n'est envoyée qu'une fois sa fiche acceptée par le serveur ; tant que ce n'est pas
+   * le cas (hors ligne, fiche refusée), le fichier reste sur le téléphone.
+   */
+  private async uploadPhotos(report: SyncReport): Promise<void> {
+    const upload = this.transport.uploadPhoto?.bind(this.transport);
+    if (upload) {
+      const waiting = await this.db.photoFile.where('uploaded').equals(0).toArray();
+      for (const file of waiting) {
+        const row = await this.db.photo.get(file.id);
+        if (!row) {
+          // Fiche fusionnée ou disparue sans saisie en attente : plus rien à envoyer.
+          const queued = await this.db.outbox
+            .where('[entity+entityId]')
+            .equals(['photo', file.id])
+            .count();
+          if (queued === 0) await this.db.photoFile.delete(file.id);
+          continue;
+        }
+        if (row.deletedAt || row.uploadStatus === 'envoyee') {
+          await this.db.photoFile.update(file.id, { uploaded: 1 });
+          continue;
+        }
+        if (row.serverSeq === null) continue; // fiche pas encore acceptée
+        try {
+          await upload(file.id, file.data, file.type);
+        } catch (error) {
+          const failure = toTransportError(error);
+          if (failure.kind === 'server') continue; // on réessaiera au prochain passage
+          throw failure;
+        }
+        await this.db.photoFile.update(file.id, { uploaded: 1 });
+        report.photosUploaded += 1;
+      }
+    }
+    await this.prunePhotoCache();
+  }
+
+  /** Vide le cache des photos déjà envoyées au-delà de PHOTO_CACHE_LIMIT (les plus anciennes). */
+  private async prunePhotoCache(): Promise<void> {
+    const cached = await this.db.photoFile.where('uploaded').equals(1).count();
+    if (cached <= PHOTO_CACHE_LIMIT) return;
+    const oldest = await this.db.photoFile
+      .orderBy('storedAt')
+      .filter((file) => file.uploaded === 1)
+      .limit(cached - PHOTO_CACHE_LIMIT)
+      .primaryKeys();
+    await this.db.photoFile.bulkDelete(oldest);
+  }
+
   private async pullAll(report: SyncReport): Promise<void> {
     let cursor = (await this.db.getMeta<number>(META_CURSOR)) ?? 0;
     let knownScope = await this.db.getMeta<string>(META_SCOPE);
@@ -426,6 +540,12 @@ export class SyncClient {
         const ids = (await table.toCollection().primaryKeys()) as string[];
         await table.bulkDelete(ids.filter((id) => !keep.has(`${entity}:${id}`)));
       }
+      // Fichiers en cache des photos sorties du périmètre (jamais ceux pas encore envoyés).
+      const cached = (await this.db.photoFile
+        .where('uploaded')
+        .equals(1)
+        .primaryKeys()) as string[];
+      await this.db.photoFile.bulkDelete(cached.filter((id) => !keep.has(`photo:${id}`)));
       await this.db.setMeta(META_CURSOR, 0);
       await this.db.setMeta(META_SCOPE, scope);
     });

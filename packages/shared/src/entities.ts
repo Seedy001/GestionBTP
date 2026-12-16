@@ -5,7 +5,8 @@ import type { Role } from './roles';
  * Entités synchronisées entre le téléphone et le serveur.
  *
  * Phase 0 : chantiers, lots, affectations, ouvriers et pointages.
- * Chaque phase suivante ajoute ses entités ici (une définition = un schéma de création,
+ * Étape 5 : journal du jour, photos, réserves et relevés d'avancement des lots.
+ * Chaque étape suivante ajoute ses entités ici (une définition = un schéma de création,
  * un schéma de modification, une stratégie de conflit et des droits d'écriture).
  */
 export const SYNC_ENTITIES = [
@@ -15,6 +16,10 @@ export const SYNC_ENTITIES = [
   'worker',
   'projectWorker',
   'attendance',
+  'dailyReport',
+  'photo',
+  'punchItem',
+  'progressEntry',
 ] as const;
 export const syncEntitySchema = z.enum(SYNC_ENTITIES);
 export type SyncEntity = z.infer<typeof syncEntitySchema>;
@@ -71,6 +76,9 @@ export const lotCreateSchema = z.strictObject({
   position: z.number().int().min(0).max(999).optional(),
   /** Poids du lot dans l'avancement global du chantier. */
   weight: z.number().min(0).max(1000).optional(),
+  /** Planning simple : dates prévues du lot (l'avancement réel vient des relevés). */
+  plannedStart: isoDate.nullable().optional(),
+  plannedEnd: isoDate.nullable().optional(),
 });
 export const lotPatchSchema = atLeastOneField(lotCreateSchema.omit({ projectId: true }).partial());
 
@@ -144,6 +152,98 @@ export const attendancePatchSchema = atLeastOneField(
 );
 
 // ---------------------------------------------------------------------------
+// Journal du jour (étape 5)
+// ---------------------------------------------------------------------------
+
+export const WEATHERS = ['ensoleille', 'nuageux', 'pluie'] as const;
+export type Weather = (typeof WEATHERS)[number];
+
+const longText = optionalText(2000);
+
+/** Journal du chantier, tenu par le chef de chantier : un par chantier et par jour. */
+export const dailyReportCreateSchema = z.strictObject({
+  projectId: id,
+  date: isoDate,
+  weather: z.enum(WEATHERS).nullable().optional(),
+  /** Effectif présent : proposé à partir du pointage, modifiable. */
+  headcount: z.number().int().min(0).max(9999).nullable().optional(),
+  workDone: longText,
+  incidents: longText,
+  observations: longText,
+});
+/** Un journal se complète au fil de la journée, mais ne change ni de chantier ni de jour. */
+export const dailyReportPatchSchema = atLeastOneField(
+  dailyReportCreateSchema.omit({ projectId: true, date: true }).partial(),
+);
+
+// ---------------------------------------------------------------------------
+// Photo (étape 5)
+// ---------------------------------------------------------------------------
+
+export const PHOTO_UPLOAD_STATUSES = ['en_attente', 'envoyee', 'erreur'] as const;
+export type PhotoUploadStatus = (typeof PHOTO_UPLOAD_STATUSES)[number];
+
+/**
+ * Fiche d'une photo. Le fichier lui-même part à part (PUT /photos/:id/file), une fois la fiche
+ * arrivée au serveur : la fiche voyage avec la synchronisation, l'image quand le réseau le permet.
+ * Les rattachements (journal, réserve) sont des références souples (hypothèse n° 22).
+ */
+export const photoCreateSchema = z.strictObject({
+  projectId: id,
+  lotId: id.nullable().optional(),
+  dailyReportId: id.nullable().optional(),
+  punchItemId: id.nullable().optional(),
+  caption: optionalText(200),
+  /** Heure de prise de vue (horloge du téléphone). */
+  takenAt: z.iso.datetime(),
+  width: z.number().int().min(1).max(20000).nullable().optional(),
+  height: z.number().int().min(1).max(20000).nullable().optional(),
+});
+export const photoPatchSchema = atLeastOneField(
+  photoCreateSchema.pick({ caption: true, lotId: true }).partial(),
+);
+
+// ---------------------------------------------------------------------------
+// Réserve (étape 5)
+// ---------------------------------------------------------------------------
+
+export const PUNCH_ITEM_STATUSES = ['ouverte', 'en_cours', 'levee'] as const;
+export type PunchItemStatus = (typeof PUNCH_ITEM_STATUSES)[number];
+
+export const punchItemCreateSchema = z.strictObject({
+  projectId: id,
+  lotId: id.nullable().optional(),
+  description: z.string().trim().min(1).max(500),
+  /** Où : « R+1, chambre 2 », « façade nord »… */
+  location: optionalText(120),
+  beforePhotoId: id.nullable().optional(),
+  afterPhotoId: id.nullable().optional(),
+  /** Qui doit la lever (souvent un sous-traitant sans compte). */
+  assignee: optionalText(120),
+  dueDate: isoDate.nullable().optional(),
+  status: z.enum(PUNCH_ITEM_STATUSES).optional(),
+});
+export const punchItemPatchSchema = atLeastOneField(
+  punchItemCreateSchema.omit({ projectId: true }).partial(),
+);
+
+// ---------------------------------------------------------------------------
+// Relevé d'avancement d'un lot (étape 5, planning)
+// ---------------------------------------------------------------------------
+
+/** Avancement CUMULÉ d'un lot à une date : un relevé par lot et par jour. */
+export const progressEntryCreateSchema = z.strictObject({
+  projectId: id,
+  lotId: id,
+  date: isoDate,
+  percent: z.number().min(0).max(100),
+  note: optionalText(500),
+});
+export const progressEntryPatchSchema = atLeastOneField(
+  progressEntryCreateSchema.pick({ percent: true, note: true }).partial(),
+);
+
+// ---------------------------------------------------------------------------
 // Types des lignes telles que stockées sur le téléphone
 // ---------------------------------------------------------------------------
 
@@ -171,6 +271,19 @@ export type AttendanceRow = RowMeta &
     validatedAt?: string | null;
   };
 
+export type DailyReportRow = RowMeta & z.infer<typeof dailyReportCreateSchema>;
+export type PhotoRow = RowMeta &
+  z.infer<typeof photoCreateSchema> & {
+    /** Arrivée du fichier au serveur (renseigné par le serveur). */
+    uploadStatus?: PhotoUploadStatus;
+  };
+export type PunchItemRow = RowMeta &
+  z.infer<typeof punchItemCreateSchema> & {
+    /** Heure de levée, posée par le serveur quand la réserve passe à « levée ». */
+    resolvedAt?: string | null;
+  };
+export type ProgressEntryRow = RowMeta & z.infer<typeof progressEntryCreateSchema>;
+
 export interface EntityRowMap {
   project: ProjectRow;
   lot: LotRow;
@@ -178,6 +291,10 @@ export interface EntityRowMap {
   worker: WorkerRow;
   projectWorker: ProjectWorkerRow;
   attendance: AttendanceRow;
+  dailyReport: DailyReportRow;
+  photo: PhotoRow;
+  punchItem: PunchItemRow;
+  progressEntry: ProgressEntryRow;
 }
 
 // ---------------------------------------------------------------------------
@@ -206,6 +323,9 @@ function define(
   return { create, patch, fields: Object.keys(create.shape), writeRoles, amountFields };
 }
 
+/** Rôles qui tiennent le chantier au quotidien (le comptable lit, n'écrit pas). */
+const FIELD_WRITERS: readonly Role[] = ['owner', 'manager', 'foreman'];
+
 export const ENTITY_DEFINITIONS: Record<SyncEntity, EntityDefinition> = {
   project: define(
     projectCreateSchema,
@@ -228,4 +348,10 @@ export const ENTITY_DEFINITIONS: Record<SyncEntity, EntityDefinition> = {
     'manager',
     'foreman',
   ]),
+  // Étape 5 : le quotidien du chantier. Le chef de chantier les tient, sur ses chantiers.
+  // Aucun montant dans ces entités.
+  dailyReport: define(dailyReportCreateSchema, dailyReportPatchSchema, FIELD_WRITERS),
+  photo: define(photoCreateSchema, photoPatchSchema, FIELD_WRITERS),
+  punchItem: define(punchItemCreateSchema, punchItemPatchSchema, FIELD_WRITERS),
+  progressEntry: define(progressEntryCreateSchema, progressEntryPatchSchema, FIELD_WRITERS),
 };

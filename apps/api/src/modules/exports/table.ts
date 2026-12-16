@@ -39,6 +39,12 @@ export interface TableDocument {
   landscape: boolean;
   /** Zone de signatures en bas de la dernière page. */
   signatures?: string[];
+  /** Paragraphes sous le titre, avant le tableau (journal de chantier). PDF seulement. */
+  sections?: { title: string; text: string }[];
+  /** Titre du tableau, quand il y a des paragraphes avant lui. */
+  tableTitle?: string;
+  /** Photos en vignettes après les notes (JPEG). PDF seulement. */
+  images?: { data: Buffer; caption: string }[];
   /** Nom du fichier, sans extension. */
   fileName: string;
   /** Nom de l'onglet Excel (31 caractères au plus). */

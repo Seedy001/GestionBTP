@@ -1,10 +1,13 @@
 import { canValidateAttendance, formatDate, todayInDakar } from '@chantier/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  AlertTriangle,
   type LucideIcon,
+  CalendarRange,
   Camera,
   ClipboardCheck,
   HardHat,
+  ListChecks,
   NotebookPen,
   ShieldCheck,
   Truck,
@@ -13,15 +16,34 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { EmptyState, PageTitle } from '../../components/ui';
 import { setActiveProjectId, useActiveProject } from '../../lib/activeProject';
+import { useCompanySettings } from '../../lib/settings';
 import { useSession } from '../../sync/hooks';
 import { db } from '../../sync/runtime';
+import { type SiteAlert, siteAlerts } from '../site/alerts';
 
-/** Actions des phases suivantes : visibles (l'utilisateur voit ce qui arrive) mais inactives. */
-const UPCOMING: { key: string; icon: LucideIcon }[] = [
-  { key: 'today.actions.report', icon: NotebookPen },
-  { key: 'today.actions.delivery', icon: Truck },
-  { key: 'today.actions.photo', icon: Camera },
+/** Actions du chantier, à un appui. */
+const SITE_ACTIONS: { key: string; to: string; icon: LucideIcon }[] = [
+  { key: 'today.actions.report', to: '/journal', icon: NotebookPen },
+  { key: 'today.actions.photo', to: '/photos', icon: Camera },
+  { key: 'today.actions.punch', to: '/reserves', icon: ListChecks },
+  { key: 'today.actions.planning', to: '/planning', icon: CalendarRange },
 ];
+
+/** Actions des étapes suivantes : visibles (l'utilisateur voit ce qui arrive) mais inactives. */
+const UPCOMING: { key: string; icon: LucideIcon }[] = [
+  { key: 'today.actions.delivery', icon: Truck },
+];
+
+/** Où mène chaque alerte. */
+const ALERT_LINKS: Record<SiteAlert['kind'], string> = {
+  lotLate: '/planning',
+  lotEndSoon: '/planning',
+  punchOverdue: '/reserves',
+  punchDueSoon: '/reserves',
+};
+
+/** Alertes affichées au plus sur l'accueil (les plus urgentes). */
+const MAX_ALERTS = 5;
 
 /** Écran d'accueil : les actions du jour pour le chantier actif, à un appui. */
 export function TodayPage() {
@@ -29,6 +51,7 @@ export function TodayPage() {
   const { projects, active } = useActiveProject();
   const { user } = useSession();
   const today = todayInDakar();
+  const { budgetAlertThreshold } = useCompanySettings();
 
   const progress = useLiveQuery(async () => {
     if (!active) return null;
@@ -41,6 +64,16 @@ export function TodayPage() {
       done: attendances.filter((a) => !a.deletedAt).length,
     };
   }, [active?.id, today]);
+
+  const alerts = useLiveQuery(async () => {
+    if (!active) return [];
+    const [lots, entries, punchItems] = await Promise.all([
+      db.lot.where('projectId').equals(active.id).toArray(),
+      db.progressEntry.where('projectId').equals(active.id).toArray(),
+      db.punchItem.where('projectId').equals(active.id).toArray(),
+    ]);
+    return siteAlerts({ lots, entries, punchItems, today, threshold: budgetAlertThreshold });
+  }, [active?.id, today, budgetAlertThreshold]);
 
   if (projects === undefined) return null; // lecture de la base locale (quelques millisecondes)
 
@@ -111,15 +144,24 @@ export function TodayPage() {
           </Link>
         )}
 
-        {UPCOMING.map(({ key, icon: ActionIcon }, index) => (
+        {SITE_ACTIONS.map(({ key, to, icon: ActionIcon }) => (
+          <Link
+            key={key}
+            to={to}
+            className="flex min-h-24 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-ink bg-paper active:bg-surface"
+          >
+            <ActionIcon aria-hidden="true" className="size-8" strokeWidth={2} />
+            <span className="text-lg font-bold">{t(key)}</span>
+          </Link>
+        ))}
+
+        {UPCOMING.map(({ key, icon: ActionIcon }) => (
           <div
             key={key}
             aria-disabled="true"
-            className={`flex min-h-24 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-line bg-paper text-muted ${
-              index === 2 ? 'col-span-2' : ''
-            }`}
+            className="col-span-2 flex min-h-20 items-center justify-center gap-3 rounded-2xl border-2 border-line bg-paper text-muted"
           >
-            <ActionIcon aria-hidden="true" className="size-8" strokeWidth={2} />
+            <ActionIcon aria-hidden="true" className="size-7" strokeWidth={2} />
             <span className="text-lg font-bold">{t(key)}</span>
             <span className="rounded-full bg-surface px-2 py-0.5 text-xs font-semibold">
               {t('common.soon')}
@@ -127,6 +169,54 @@ export function TodayPage() {
           </div>
         ))}
       </div>
+
+      {alerts && alerts.length > 0 && (
+        <section className="mt-6" aria-labelledby="watch-title">
+          <h2 id="watch-title" className="mb-2 text-xl font-extrabold">
+            {t('today.watch.title')}
+          </h2>
+          <ul className="space-y-2">
+            {alerts.slice(0, MAX_ALERTS).map((alert) => (
+              <li key={`${alert.kind}:${alert.id}`}>
+                <Link
+                  to={ALERT_LINKS[alert.kind]}
+                  className={`flex min-h-14 items-center gap-3 rounded-xl border-2 px-4 py-2 ${
+                    alert.kind === 'lotLate' || alert.kind === 'punchOverdue'
+                      ? 'border-danger bg-danger-soft'
+                      : 'border-warn bg-warn-soft'
+                  }`}
+                >
+                  <AlertTriangle aria-hidden="true" className="size-6 shrink-0" />
+                  <span className="text-base font-semibold">{alertText(alert, t)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {alerts.length > MAX_ALERTS && (
+            <p className="mt-2 text-sm text-muted">
+              {t('today.watch.more', { count: alerts.length - MAX_ALERTS })}
+            </p>
+          )}
+        </section>
+      )}
     </>
   );
+}
+
+function alertText(
+  alert: SiteAlert,
+  t: (key: string, options?: Record<string, unknown>) => string,
+) {
+  switch (alert.kind) {
+    case 'lotLate':
+      return alert.daysLate > 0
+        ? t('today.watch.lotLateDays', { name: alert.name, count: alert.daysLate })
+        : t('today.watch.lotLate', { name: alert.name, gap: Math.abs(Math.round(alert.gap ?? 0)) });
+    case 'lotEndSoon':
+      return t('today.watch.lotEndSoon', { name: alert.name, date: formatDate(alert.date) });
+    case 'punchOverdue':
+      return t('today.watch.punchOverdue', { name: alert.name, date: formatDate(alert.date) });
+    case 'punchDueSoon':
+      return t('today.watch.punchDueSoon', { name: alert.name, date: formatDate(alert.date) });
+  }
 }

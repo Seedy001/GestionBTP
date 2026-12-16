@@ -105,6 +105,13 @@ refusées. **Reste** une fois l'hébergeur choisi : la liste de
 
 **Pourquoi ici :** c'est le quotidien du chef de chantier, juste après le pointage.
 
+**Fait (décembre 2026) :** journal du jour hors ligne et en PDF, photos (réduites sur le
+téléphone, envoyées quand le réseau le permet, stockage S3 versionné), réserves avec
+photo avant / après, planning par lot avec écart d'avancement, alertes sur « Aujourd'hui ».
+**Reste :** l'envoi des alertes par SMS, WhatsApp ou notification, quand un fournisseur sera
+choisi (hypothèse n° 61), et le stockage des photos chez l'hébergeur
+([EXPLOITATION.md](EXPLOITATION.md), partie 7).
+
 ## Étape 6 · Matériaux du chantier : stock, livraisons, demandes (#4)
 
 - Stock des matériaux par chantier, livraisons reçues (bon de livraison en photo), sorties.

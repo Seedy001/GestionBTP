@@ -6,6 +6,7 @@ export default defineConfig({
     server: 'src/server.ts',
     'scripts/purge-expired': 'scripts/purge-expired.ts',
     'scripts/create-company': 'scripts/create-company.ts',
+    'scripts/setup-photo-bucket': 'scripts/setup-photo-bucket.ts',
   },
   format: ['esm'],
   target: 'node22',

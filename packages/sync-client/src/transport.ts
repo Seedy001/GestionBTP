@@ -16,6 +16,14 @@ export interface SyncTransport {
   pull(cursor: number, limit: number): Promise<PullResponse>;
   /** Version serveur actuelle de lignes précises (annulation d'une modification refusée). */
   fetchRows(request: FetchRowsRequest): Promise<FetchRowsResponse>;
+  /**
+   * Envoi du fichier d'une photo dont la fiche est déjà connue du serveur.
+   * Facultatif : sans lui, les fichiers restent sur le téléphone.
+   * Doit lever TransportError('server', 'not_found') si le serveur ne connaît pas la fiche.
+   */
+  uploadPhoto?(id: string, data: ArrayBuffer, type: string): Promise<void>;
+  /** Fichier d'une photo envoyée par un autre téléphone (affichage). */
+  downloadPhoto?(id: string): Promise<{ data: ArrayBuffer; type: string }>;
 }
 
 /**

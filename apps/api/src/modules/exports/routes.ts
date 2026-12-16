@@ -6,7 +6,8 @@ import { forbidden, notFound } from '../../lib/errors';
 import { getAuth } from '../../plugins/auth';
 import { loadPayPeriod } from '../payroll/routes';
 import { dateOnly, isoDay } from '../payroll/service';
-import { attendanceSheet, payrollStatement } from './documents';
+import type { PhotoStorage } from '../../lib/photo-storage';
+import { attendanceSheet, dailyReportDocument, payrollStatement } from './documents';
 import { renderPdf } from './pdf';
 import type { DocumentHeader, TableDocument } from './table';
 import { renderXlsx } from './xlsx';
@@ -15,6 +16,10 @@ const formatSchema = z.enum(['pdf', 'xlsx']);
 const attendanceQuery = z.object({ format: formatSchema }).and(payrollRangeSchema);
 const payrollParams = z.object({ id: z.uuid() });
 const payrollQuery = z.object({ format: formatSchema });
+const dailyReportQuery = z.object({ projectId: z.uuid(), date: z.iso.date() });
+
+/** Photos reprises dans le journal PDF, au plus (le PDF doit rester léger à partager). */
+const DAILY_REPORT_MAX_PHOTOS = 12;
 
 const CONTENT_TYPES = {
   pdf: 'application/pdf',
@@ -58,27 +63,30 @@ async function send(reply: FastifyReply, doc: TableDocument, format: 'pdf' | 'xl
  *   ses chantiers. Aucun montant.
  * - État de paie : rôles qui voient les montants, pour une paie clôturée.
  */
-export async function exportRoutes(app: FastifyInstance): Promise<void> {
+export async function exportRoutes(
+  app: FastifyInstance,
+  options: { storage?: PhotoStorage | null } = {},
+): Promise<void> {
   const { prisma } = app;
+  const storage = options.storage ?? null;
   const authenticated = { preHandler: [app.authenticate] };
+
+  /** Chef de chantier : seulement ses chantiers (sinon, comme si le chantier n'existait pas). */
+  async function assertProjectAccess(auth: ReturnType<typeof getAuth>, projectId: string) {
+    if (!isProjectScoped(auth.role)) return;
+    const member = await prisma.projectMember.findFirst({
+      where: { companyId: auth.companyId, projectId, userId: auth.userId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!member) throw notFound();
+  }
 
   app.get('/attendance', authenticated, async (request, reply) => {
     const auth = getAuth(request);
     const query = attendanceQuery.parse(request.query);
     if (!canSeeAmounts(auth.role) && !isProjectScoped(auth.role)) throw forbidden();
     const name = await projectName(prisma, auth.companyId, query.projectId);
-    if (isProjectScoped(auth.role)) {
-      const member = await prisma.projectMember.findFirst({
-        where: {
-          companyId: auth.companyId,
-          projectId: query.projectId,
-          userId: auth.userId,
-          deletedAt: null,
-        },
-        select: { id: true },
-      });
-      if (!member) throw notFound();
-    }
+    await assertProjectAccess(auth, query.projectId);
 
     const [links, attendances] = await Promise.all([
       prisma.projectWorker.findMany({
@@ -141,5 +149,71 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
       generatedAt: new Date(),
     });
     return send(reply, doc, format);
+  });
+
+  /**
+   * Journal de chantier d'une journée (PDF à partager) : tous les rôles, le chef de chantier
+   * pour ses chantiers. Aucun montant.
+   */
+  app.get('/daily-report', authenticated, async (request, reply) => {
+    const auth = getAuth(request);
+    const query = dailyReportQuery.parse(request.query);
+    const name = await projectName(prisma, auth.companyId, query.projectId);
+    await assertProjectAccess(auth, query.projectId);
+
+    const day = dateOnly(query.date);
+    const nextDay = new Date(day.getTime() + 24 * 60 * 60 * 1000);
+    const base = { companyId: auth.companyId, projectId: query.projectId, deletedAt: null };
+    const [report, attendances, openPunchItems] = await Promise.all([
+      prisma.dailyReport.findFirst({ where: { ...base, date: day } }),
+      prisma.attendance.findMany({
+        where: { ...base, date: day },
+        include: { worker: { select: { name: true, trade: true } } },
+      }),
+      prisma.punchItem.count({ where: { ...base, status: { not: 'levee' } } }),
+    ]);
+    // Photos rattachées au journal, ou prises ce jour-là (heure du Sénégal = UTC).
+    const photos = await prisma.photo.findMany({
+      where: {
+        ...base,
+        OR: [
+          ...(report ? [{ dailyReportId: report.id }] : []),
+          { takenAt: { gte: day, lt: nextDay } },
+        ],
+      },
+      orderBy: { takenAt: 'asc' },
+    });
+
+    const images: { data: Buffer; caption: string }[] = [];
+    for (const photo of photos) {
+      if (images.length >= DAILY_REPORT_MAX_PHOTOS) break;
+      if (!storage || photo.uploadStatus !== 'envoyee' || !photo.storageKey) continue;
+      const object = await storage.get(photo.storageKey);
+      if (object) images.push({ data: object.data, caption: photo.caption ?? '' });
+    }
+
+    const doc = dailyReportDocument({
+      header: await companyHeader(prisma, auth.companyId),
+      projectName: name,
+      date: query.date,
+      report: report && {
+        weather: report.weather,
+        headcount: report.headcount,
+        workDone: report.workDone,
+        incidents: report.incidents,
+        observations: report.observations,
+      },
+      attendances: attendances.map((a) => ({
+        name: a.worker.name,
+        trade: a.worker.trade,
+        status: a.status,
+        lateMinutes: a.lateMinutes ?? 0,
+      })),
+      openPunchItems,
+      photos: images,
+      missingPhotos: Math.min(photos.length, DAILY_REPORT_MAX_PHOTOS) - images.length,
+      generatedAt: new Date(),
+    });
+    return send(reply, doc, 'pdf');
   });
 }

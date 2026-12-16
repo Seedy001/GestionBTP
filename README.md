@@ -5,16 +5,17 @@ se synchronise au retour du réseau. Elle gère le chantier (pointage, avancemen
 matériaux) ; la paie déclarable, la comptabilité et les paiements restent au comptable ou aux
 RH, qui reçoivent les heures validées et l'état de paie brut.
 
-**État : étape 2.** Authentification, rôles, synchronisation hors ligne, PWA installable,
+**État : étape 5.** Authentification, rôles, synchronisation hors ligne, PWA installable,
 pointage complet (demi-journée, retard, heures sup et de nuit, rattrapage), validation, écrans
-des chantiers, ouvriers et comptes, paie des ouvriers (grille d'heures supplémentaires, jours
-fériés, clôture), mot de passe oublié, fiche de pointage et état de paie en PDF et Excel. Voir
+des chantiers, ouvriers et comptes, état de paie brut, mot de passe oublié, fiche de pointage
+et état de paie en PDF et Excel, données personnelles, mise en service (déploiement,
+sauvegardes, supervision), journal du chantier en PDF, photos, réserves et planning par lot. Voir
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md)
 (les taux de paie y sont **à valider**).
 
 **Suite :** l'ordre des étapes de travail et leurs tickets sont dans
-[docs/ROADMAP.md](docs/ROADMAP.md). Prochaine étape : données personnelles, sécurité et
-hébergement (#6).
+[docs/ROADMAP.md](docs/ROADMAP.md). Prochaine étape : matériaux du chantier, stock et
+livraisons (#4).
 
 ## Démarrer en moins de 10 minutes
 
@@ -22,7 +23,7 @@ Prérequis : Node 22 ou plus, pnpm 10 (`corepack enable`), Docker.
 
 ```bash
 cp .env.example .env                    # 1. configuration locale
-docker compose up -d postgres minio     # 2. base de données et stockage
+docker compose up -d postgres s3        # 2. base de données et stockage des photos
 pnpm install                            # 3. dépendances
 pnpm db:migrate                         # 4. création des tables
 pnpm db:seed                            # 5. données de démonstration
@@ -90,7 +91,8 @@ Toutes sont décrites dans [.env.example](.env.example). En production, définir
 `ALLOW_REGISTRATION=false` et `OTP_PROVIDER=disabled` (tant qu'aucun fournisseur SMS ou
 WhatsApp n'est branché). L'API refuse de démarrer en production avec les secrets d'exemple ou
 avec `OTP_PROVIDER=console` ou `ALLOW_REGISTRATION=true`. Facultatif : `SENTRY_DSN` pour le
-suivi des erreurs.
+suivi des erreurs. Le stockage des photos (`S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`,
+`S3_ENDPOINT` sauf AWS) est exigé en production.
 
 ## Conventions
 

@@ -1,5 +1,5 @@
 # Environnement de développement.
-#   docker compose up -d postgres minio     → dépendances seules (API lancée par « pnpm dev »)
+#   docker compose up -d postgres s3        → dépendances seules (API lancée par « pnpm dev »)
 #   docker compose --profile full up -d     → dépendances + API dans un conteneur
 services:
   postgres:
@@ -18,18 +18,29 @@ services:
       timeout: 3s
       retries: 10
 
-  # Stockage des photos compatible S3 (utilisé à partir de la Phase 2).
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
+  # Stockage des photos compatible S3 (étape 5). Préparer : pnpm --filter @chantier/api photos:setup
+  # Versity S3 Gateway (le projet MinIO ne publie plus d'image Docker).
+  s3:
+    image: versity/versitygw:v1.12.0
+    command:
+      [
+        '--port',
+        ':9000',
+        '--region',
+        'us-east-1',
+        'posix',
+        '--versioning-dir',
+        '/versions',
+        '/data',
+      ]
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+      ROOT_ACCESS_KEY: photos-dev
+      ROOT_SECRET_KEY: photos-dev-secret
     ports:
       - '9000:9000'
-      - '9001:9001'
     volumes:
-      - minio-data:/data
+      - photos-data:/data
+      - photos-versions:/versions
 
   api:
     profiles: ['full']
@@ -50,4 +61,5 @@ services:
 
 volumes:
   postgres-data:
-  minio-data:
+  photos-data:
+  photos-versions:

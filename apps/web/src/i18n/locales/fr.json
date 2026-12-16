@@ -20,7 +20,8 @@
     "loading": "Chargement…",
     "save": "Enregistrer",
     "offlineSaved": "Les changements sont gardés sur le téléphone et partent au serveur dès qu'il y a du réseau.",
-    "onlineOnly": "Cet écran a besoin d'Internet. Reconnectez-vous au réseau puis revenez."
+    "onlineOnly": "Cet écran a besoin d'Internet. Reconnectez-vous au réseau puis revenez.",
+    "close": "Fermer"
   },
   "roles": {
     "owner": "Patron",
@@ -111,8 +112,21 @@
       "attendance": "Pointer",
       "report": "Journal",
       "delivery": "Livraison",
-      "photo": "Photo",
-      "validate": "Valider les pointages"
+      "photo": "Photos",
+      "validate": "Valider les pointages",
+      "punch": "Réserves",
+      "planning": "Planning"
+    },
+    "watch": {
+      "title": "À surveiller",
+      "lotLate": "{{name}} : {{gap}} points de retard sur le planning",
+      "lotLateDays_one": "{{name}} : fin prévue dépassée de {{count}} jour",
+      "lotLateDays_other": "{{name}} : fin prévue dépassée de {{count}} jours",
+      "lotEndSoon": "{{name}} : fin prévue le {{date}}",
+      "punchOverdue": "Réserve en retard (prévue le {{date}}) : {{name}}",
+      "punchDueSoon": "Réserve à lever d'ici le {{date}} : {{name}}",
+      "more_one": "Et {{count}} autre point à surveiller.",
+      "more_other": "Et {{count}} autres points à surveiller."
     }
   },
   "attendance": {
@@ -676,5 +690,117 @@
     "empty": "Aucune saisie refusée sur cette période.",
     "by": "{{name}}, le {{date}} à {{time}}",
     "loadError": "Impossible de charger les refus. Réessayez plus tard."
+  },
+  "journal": {
+    "title": "Journal du chantier",
+    "date": "Jour",
+    "readOnly": "Votre profil permet de lire le journal, pas de le modifier.",
+    "weather": "Météo",
+    "weathers": {
+      "ensoleille": "Soleil",
+      "nuageux": "Nuageux",
+      "pluie": "Pluie"
+    },
+    "headcount": "Effectif sur le chantier",
+    "headcountHint_one": "Pointage du jour : {{count}} ouvrier présent.",
+    "headcountHint_other": "Pointage du jour : {{count}} ouvriers présents.",
+    "headcountInvalid": "Indiquez un nombre entier.",
+    "usePresent_one": "Reprendre le pointage ({{count}})",
+    "usePresent_other": "Reprendre le pointage ({{count}})",
+    "fields": {
+      "workDone": "Travaux réalisés",
+      "incidents": "Incidents, accidents, arrêts",
+      "observations": "Observations"
+    },
+    "photos_zero": "Photos du jour",
+    "photos_one": "Photos du jour (1)",
+    "photos_other": "Photos du jour ({{count}})",
+    "noPhoto": "Pas encore de photo pour ce jour.",
+    "shareTitle": "Envoyer le journal",
+    "shareHint": "Le PDF reprend le journal, le pointage et jusqu'à 12 photos. Il se prépare en ligne, à partir de ce qui est déjà arrivé au serveur.",
+    "fileTitle": "Journal {{project}} du {{date}}"
+  },
+  "photos": {
+    "title": "Photos du chantier",
+    "photo": "Photo du chantier",
+    "take": "Prendre une photo",
+    "preparing": "Préparation de la photo…",
+    "prepareError": "Cette image n'a pas pu être lue. Réessayez avec l'appareil photo.",
+    "caption": "Légende (facultatif)",
+    "captionPlaceholder": "Ex. : coulage dalle R+1",
+    "lot": "Lot",
+    "noLot": "Aucun lot",
+    "added": "Photo gardée sur le téléphone. Elle part au serveur dès qu'il y a du réseau.",
+    "notSent": "Pas encore envoyée",
+    "notAvailable": "Photo pas encore disponible sur ce téléphone",
+    "pending_one": "{{count}} photo attend le réseau pour partir.",
+    "pending_other": "{{count}} photos attendent le réseau pour partir.",
+    "emptyTitle": "Pas encore de photo",
+    "emptyBody": "Les photos prises sur ce chantier, par vous ou vos collègues, apparaîtront ici.",
+    "more_one": "{{count}} photo plus ancienne n'est pas affichée.",
+    "more_other": "{{count}} photos plus anciennes ne sont pas affichées."
+  },
+  "punch": {
+    "title": "Réserves",
+    "add": "Nouvelle réserve",
+    "newTitle": "Nouvelle réserve",
+    "description": "Ce qu'il faut reprendre",
+    "descriptionRequired": "Décrivez la réserve.",
+    "location": "Où",
+    "locationPlaceholder": "Ex. : R+1, chambre 2",
+    "lot": "Lot",
+    "assignee": "Qui la lève",
+    "assigneePlaceholder": "Ex. : plombier, équipe de Moussa",
+    "dueDate": "À lever avant le",
+    "beforePhoto": "Photo avant (facultatif)",
+    "photoReady": "Photo avant prête.",
+    "before": "Avant",
+    "after": "Après",
+    "overdue": "en retard",
+    "dueSoon": "bientôt",
+    "resolvedAt": "Levée le",
+    "start": "Travaux commencés",
+    "resolveWithPhoto": "Lever avec une photo après",
+    "resolve": "Lever sans photo",
+    "reopen": "Rouvrir",
+    "filter": "Réserves affichées",
+    "filterOpen": "À lever ({{count}})",
+    "filterAll": "Toutes",
+    "statuses": {
+      "ouverte": "À lever",
+      "en_cours": "En cours",
+      "levee": "Levée"
+    },
+    "emptyTitle": "Aucune réserve à lever",
+    "emptyBody": "Notez ici ce qui reste à reprendre, avec une photo avant et une photo après."
+  },
+  "planning": {
+    "title": "Planning des lots",
+    "intro": "Avancement relevé sur le chantier, comparé à l'avancement attendu à ce jour (le trait noir).",
+    "dates": "Prévu du {{start}} au {{end}}",
+    "noDates": "Dates pas encore prévues",
+    "progressLabel": "Avancement de {{name}}",
+    "percent": "Avancement : {{percent}} %",
+    "expected": "attendu : {{percent}} %",
+    "daysLate_one": "Fin prévue dépassée de {{count}} jour",
+    "daysLate_other": "Fin prévue dépassée de {{count}} jours",
+    "lastRecord": "Dernier relevé le {{date}}",
+    "todayPercent": "Avancement aujourd'hui (%)",
+    "percentInvalid": "Indiquez un pourcentage entre 0 et 100.",
+    "record": "Enregistrer l'avancement",
+    "recorded": "Avancement enregistré : {{percent}} %. Il part au serveur dès qu'il y a du réseau.",
+    "editDates": "Changer les dates prévues",
+    "plannedStart": "Début prévu",
+    "plannedEnd": "Fin prévue",
+    "datesInvalid": "La fin doit venir après le début.",
+    "states": {
+      "unplanned": "Sans dates",
+      "upcoming": "Pas commencé",
+      "on_track": "Dans les temps",
+      "late": "En retard",
+      "done": "Terminé"
+    },
+    "emptyTitle": "Pas encore de lot",
+    "emptyBody": "Les lots se créent depuis la fiche du chantier, au bureau."
   }
 }

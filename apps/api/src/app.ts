@@ -8,12 +8,14 @@ import type { Env } from './env';
 import { AppError } from './lib/errors';
 import { type ErrorReporter, noopErrorReporter } from './lib/error-reporter';
 import { ConsoleOtpSender, DisabledOtpSender, type OtpSender } from './lib/otp';
+import { type PhotoStorage, S3PhotoStorage, s3SettingsFromEnv } from './lib/photo-storage';
 import { attendanceRoutes } from './modules/attendance/routes';
 import { authRoutes } from './modules/auth/routes';
 import { companyRoutes } from './modules/company/routes';
 import { exportRoutes } from './modules/exports/routes';
 import { operationsRoutes } from './modules/operations/routes';
 import { payrollRoutes } from './modules/payroll/routes';
+import { photoRoutes } from './modules/photos/routes';
 import { privacyRoutes } from './modules/privacy/routes';
 import { syncRoutes } from './modules/sync/routes';
 import { userRoutes } from './modules/users/routes';
@@ -28,6 +30,11 @@ export interface AppOptions {
   otpSender?: OtpSender;
   /** Suivi des erreurs (Sentry) ; par défaut, journaux seulement. */
   errorReporter?: ErrorReporter;
+  /**
+   * Stockage des fichiers de photos. Par défaut : S3 d'après l'environnement, ou aucun (les
+   * envois de fichiers sont alors refusés, les fiches restent synchronisées).
+   */
+  photoStorage?: PhotoStorage | null;
 }
 
 declare module 'fastify' {
@@ -79,7 +86,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
   await app.register(cors, {
     origin: env.CORS_ORIGINS,
-    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     // Le cookie de session doit pouvoir voyager si l'API est sur une autre origine en développement.
     credentials: true,
   });
@@ -131,8 +138,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(attendanceRoutes, { prefix: '/attendance' });
   await app.register(companyRoutes, { prefix: '/company' });
   await app.register(payrollRoutes, { prefix: '/payroll' });
-  await app.register(exportRoutes, { prefix: '/exports' });
+  const s3 = s3SettingsFromEnv(env);
+  const photoStorage =
+    options.photoStorage !== undefined ? options.photoStorage : s3 ? new S3PhotoStorage(s3) : null;
+  await app.register(exportRoutes, { prefix: '/exports', storage: photoStorage });
   await app.register(privacyRoutes, { prefix: '/privacy' });
+  await app.register(photoRoutes, { prefix: '/photos', storage: photoStorage });
   await app.register(operationsRoutes);
 
   return app;

@@ -59,12 +59,17 @@ export async function nextSeq(tx: Tx, companyId: string): Promise<bigint> {
   return seq;
 }
 
-/** Vérifie que chaque ligne référencée existe dans la MÊME entreprise (isolation). */
+/**
+ * Vérifie que chaque ligne référencée existe dans la MÊME entreprise (isolation) et, quand elle
+ * appartient à un chantier, dans le même chantier que la ligne écrite (un lot d'un autre
+ * chantier ne peut pas être rattaché à une photo ou à une réserve).
+ */
 async function findBrokenReference(
   tx: Tx,
   ctx: SyncContext,
   references: Readonly<Record<string, Parameters<typeof repository>[1]>>,
   data: Record<string, unknown>,
+  projectId?: unknown,
 ): Promise<string | null> {
   for (const [field, model] of Object.entries(references)) {
     const id = data[field];
@@ -73,8 +78,51 @@ async function findBrokenReference(
       where: { id, companyId: ctx.companyId, deletedAt: null },
     });
     if (!target) return field;
+    if (
+      model !== 'project' &&
+      typeof projectId === 'string' &&
+      'projectId' in target &&
+      target.projectId !== projectId
+    ) {
+      return field;
+    }
   }
   return null;
+}
+
+/** Identifiant conservé par le serveur pour une ligne fusionnée (doublon logique), sinon null. */
+async function canonicalIdOf(
+  tx: Tx,
+  ctx: SyncContext,
+  entity: string,
+  entityId: string,
+): Promise<string | null> {
+  const alias = await tx.syncMutation.findFirst({
+    where: { companyId: ctx.companyId, entity, entityId, op: 'create', status: 'merged' },
+    orderBy: { receivedAt: 'desc' },
+  });
+  return (alias?.result as MutationResult | undefined)?.canonicalId ?? null;
+}
+
+/**
+ * Références souples (photo → journal, réserve → photo…) : pas de contrôle d'existence, mais un
+ * identifiant fusionné par le serveur est remplacé par celui de la ligne conservée, pour que le
+ * lien ne pointe jamais vers une ligne qui n'existera pas.
+ */
+async function resolveSoftReferences(
+  tx: Tx,
+  ctx: SyncContext,
+  softReferences: Readonly<Record<string, string>> | undefined,
+  data: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  if (!softReferences) return data;
+  const out = { ...data };
+  for (const [field, entity] of Object.entries(softReferences)) {
+    const id = out[field];
+    if (typeof id !== 'string') continue;
+    out[field] = (await canonicalIdOf(tx, ctx, entity, id)) ?? id;
+  }
+  return out;
 }
 
 /**
@@ -91,17 +139,7 @@ async function resolveRow(
   const direct = await repo.findFirst({ where: { id: m.entityId, companyId: ctx.companyId } });
   if (direct) return direct;
 
-  const alias = await tx.syncMutation.findFirst({
-    where: {
-      companyId: ctx.companyId,
-      entity: m.entity,
-      entityId: m.entityId,
-      op: 'create',
-      status: 'merged',
-    },
-    orderBy: { receivedAt: 'desc' },
-  });
-  const canonicalId = (alias?.result as MutationResult | undefined)?.canonicalId;
+  const canonicalId = await canonicalIdOf(tx, ctx, m.entity, m.entityId);
   if (!canonicalId) return null;
   return repo.findFirst({ where: { id: canonicalId, companyId: ctx.companyId } });
 }
@@ -187,13 +225,22 @@ async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<Mut
       return sameId.companyId === ctx.companyId ? applied(m, sameId) : rejected(m, 'conflict');
     }
 
-    const brokenRef = await findBrokenReference(tx, ctx, config.references, payload);
+    const brokenRef = await findBrokenReference(
+      tx,
+      ctx,
+      config.references,
+      payload,
+      'projectId' in payload ? payload.projectId : undefined,
+    );
     if (brokenRef) return rejected(m, 'invalid_reference', brokenRef);
     if (await inClosedPay(tx, ctx, m.entity, payload)) {
       return rejected(m, 'locked', 'paie clôturée');
     }
 
-    const data = toDbData(m.entity, payload);
+    const data = toDbData(
+      m.entity,
+      await resolveSoftReferences(tx, ctx, config.softReferences, payload),
+    );
 
     // Doublon logique : la clé métier est déjà prise par une autre ligne → fusion déterministe.
     if (config.naturalKey && config.merge) {
@@ -208,6 +255,7 @@ async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<Mut
           where: { id: twin.id },
           data: {
             ...outcome.data,
+            ...config.derive?.(twin, outcome.data),
             updatedAt: new Date(),
             serverSeq: await nextSeq(tx, ctx.companyId),
           },
@@ -226,6 +274,7 @@ async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<Mut
     const created = await repo.create({
       data: {
         ...data,
+        ...config.derive?.(null, data),
         id: m.entityId,
         companyId: ctx.companyId,
         createdBy: ctx.userId,
@@ -252,8 +301,12 @@ async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<Mut
     const locked = config.isLocked?.(row) ?? false;
     if (locked && !canOverrideLock(ctx.role)) return rejected(m, 'locked');
 
-    const brokenRef = await findBrokenReference(tx, ctx, config.references, patch);
+    const brokenRef = await findBrokenReference(tx, ctx, config.references, patch, row.projectId);
     if (brokenRef) return rejected(m, 'invalid_reference', brokenRef);
+    const changes = toDbData(
+      m.entity,
+      await resolveSoftReferences(tx, ctx, config.softReferences, patch),
+    );
 
     // Dernière écriture gagnante CHAMP PAR CHAMP : le téléphone n'envoie que les champs qu'il a
     // réellement modifiés ; les autres champs, peut-être changés entre-temps par un collègue,
@@ -262,7 +315,8 @@ async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<Mut
     const updated = await repo.update({
       where: { id: row.id },
       data: {
-        ...toDbData(m.entity, patch),
+        ...changes,
+        ...config.derive?.(row, changes),
         updatedAt: new Date(),
         serverSeq: await nextSeq(tx, ctx.companyId),
       },
