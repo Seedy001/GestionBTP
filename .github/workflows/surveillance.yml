@@ -1,0 +1,38 @@
+# Alerte si ChantierFacile ne répond plus.
+# Toutes les 10 minutes, GitHub appelle /api/health (qui vérifie aussi la base de données).
+# Si l'appel échoue trois fois de suite, l'exécution est marquée en échec et GitHub envoie un
+# e-mail aux personnes qui suivent le dépôt (réglage « Actions » des notifications).
+#
+# Désactivé tant que la variable HEALTHCHECK_URL n'est pas réglée dans le dépôt
+# (Settings > Secrets and variables > Actions > Variables), par exemple
+# https://app.exemple.sn/api/health. Un service de surveillance externe (alerte par SMS)
+# reste conseillé : voir docs/EXPLOITATION.md.
+name: Surveillance
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  sante:
+    if: vars.HEALTHCHECK_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Appeler /api/health
+        env:
+          URL: ${{ vars.HEALTHCHECK_URL }}
+        run: |
+          for essai in 1 2 3; do
+            if curl -fsS --max-time 15 "$URL" | grep -q '"status":"ok"'; then
+              echo "ChantierFacile répond."
+              exit 0
+            fi
+            echo "Essai $essai : pas de réponse correcte."
+            sleep 30
+          done
+          echo "::error::ChantierFacile ne répond plus ($URL)."
+          exit 1

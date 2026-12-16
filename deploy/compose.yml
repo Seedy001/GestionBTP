@@ -1,0 +1,116 @@
+# Production et recette de ChantierFacile sur un serveur Linux avec Docker.
+# Ne dépend d'aucun hébergeur : il suffit d'une machine joignable en HTTPS (ports 80 et 443).
+# Mode d'emploi complet : docs/EXPLOITATION.md.
+#
+#   cp .env.example .env    # puis remplir les secrets
+#   ./deploy.sh <version>   # tire les images de cette version, démarre, vérifie, revient en arrière si besoin
+name: chantierfacile
+
+x-logs: &logs # Journaux limités : 5 × 10 Mo par service, pour ne jamais remplir le disque.
+  logging:
+    driver: json-file
+    options: { max-size: '10m', max-file: '5' }
+
+x-api-env: &api-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://chantier:${POSTGRES_PASSWORD:?à définir dans .env}@postgres:5432/chantierfacile
+  JWT_SECRET: ${JWT_SECRET:?à définir dans .env}
+  CORS_ORIGINS: https://${SITE_ADDRESS:?à définir dans .env}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  ALLOW_REGISTRATION: 'false'
+  OTP_PROVIDER: ${OTP_PROVIDER:-disabled}
+  # Suivi des erreurs (Sentry ou GlitchTip) : vide = journaux seulement.
+  SENTRY_DSN: ${SENTRY_DSN:-}
+  SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+  APP_RELEASE: ${IMAGE_TAG:-local}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: chantier
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?à définir dans .env}
+      POSTGRES_DB: chantierfacile
+    # Aucun port publié : la base n'est joignable que par les conteneurs.
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U chantier -d chantierfacile']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    <<: *logs
+
+  api:
+    image: ${API_IMAGE:-chantierfacile-api}:${IMAGE_TAG:-local}
+    build: { context: .., dockerfile: apps/api/Dockerfile }
+    restart: unless-stopped
+    environment: *api-env
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 4
+    <<: *logs
+
+  web:
+    image: ${WEB_IMAGE:-chantierfacile-web}:${IMAGE_TAG:-local}
+    build: { context: .., dockerfile: apps/web/Dockerfile }
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?à définir dans .env}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      # Certificats HTTPS : à garder d'un redémarrage à l'autre (limites de Let's Encrypt).
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api: { condition: service_healthy }
+    <<: *logs
+
+  # Purge quotidienne des données arrivées au bout de leur durée de conservation
+  # (docs/DONNEES-PERSONNELLES.md) : codes de mot de passe expirés, vieilles sessions.
+  purge:
+    image: ${API_IMAGE:-chantierfacile-api}:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    environment: *api-env
+    command: ['sh', '-c', 'while :; do node dist/scripts/purge-expired.js; sleep 86400; done']
+    depends_on:
+      api: { condition: service_healthy }
+    <<: *logs
+
+  # Sauvegarde chaque nuit (30 jours gardés), copie chiffrée hors du serveur, test de
+  # restauration chaque dimanche. Réglages du stockage externe : backup.env (backup.env.example).
+  backup:
+    image: ${BACKUP_IMAGE:-chantierfacile-backup}:${IMAGE_TAG:-local}
+    build: { context: backup }
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: chantier
+      PGPASSWORD: ${POSTGRES_PASSWORD:?à définir dans .env}
+      PGDATABASE: chantierfacile
+    env_file:
+      - path: backup.env
+        required: false
+    volumes:
+      - ${BACKUP_DIR:-./sauvegardes}:/backups
+    depends_on:
+      postgres: { condition: service_healthy }
+    <<: *logs
+
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:

@@ -10,3 +10,5 @@ apps/web/test-results
 apps/web/playwright-report
 *.log
 .DS_Store
+deploy/backup.env
+deploy/sauvegardes/

@@ -1,0 +1,12 @@
+# Contexte des images Docker (racine du dépôt) : seulement les sources.
+**/node_modules
+**/dist
+**/dev-dist
+**/.env
+**/.env.*
+!**/.env.example
+.git
+apps/api/src/generated
+apps/web/test-results
+apps/web/playwright-report
+coverage

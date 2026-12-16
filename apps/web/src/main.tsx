@@ -3,11 +3,16 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { registerSW } from 'virtual:pwa-register';
+import pkg from '../package.json';
 import { App } from './app/App';
 import './i18n';
 import './index.css';
+import { installErrorReporting } from './lib/errorReporting';
 import { listenForInstall } from './lib/install';
 import { applyTextScale } from './lib/textScale';
+
+// Erreurs inattendues envoyées au serveur pour le suivi (jamais de donnée saisie).
+installErrorReporting(pkg.version);
 
 applyTextScale();
 

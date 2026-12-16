@@ -19,6 +19,7 @@ import {
   LogOut,
   RefreshCw,
   RotateCcw,
+  ShieldAlert,
   Smartphone,
   Undo2,
   UserCog,
@@ -264,6 +265,12 @@ const MANAGEMENT_LINKS: ManagementLink[] = [
     to: '/jours-feries',
     key: 'more.links.holidays',
     icon: CalendarDays,
+    visible: canValidateAttendance,
+  },
+  {
+    to: '/saisies-refusees',
+    key: 'more.links.rejections',
+    icon: ShieldAlert,
     visible: canValidateAttendance,
   },
 ];

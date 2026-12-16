@@ -1,7 +1,12 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/server.ts'],
+  // Le serveur et les commandes d'exploitation lancées dans le conteneur de production.
+  entry: {
+    server: 'src/server.ts',
+    'scripts/purge-expired': 'scripts/purge-expired.ts',
+    'scripts/create-company': 'scripts/create-company.ts',
+  },
   format: ['esm'],
   target: 'node22',
   platform: 'node',

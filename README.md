@@ -64,18 +64,24 @@ connexion → « Mot de passe oublié ? ».
 
 ## Commandes
 
-| Commande                  | Effet                                                                 |
-| ------------------------- | --------------------------------------------------------------------- |
-| `pnpm dev`                | API et application en mode développement                              |
-| `pnpm lint`               | ESLint et vérification des types                                      |
-| `pnpm db:test:prepare`    | Crée et migre la base de test (une fois, puis après chaque migration) |
-| `pnpm test`               | Tests unitaires, API et synchronisation (PostgreSQL requis)           |
-| `pnpm e2e`                | Scénarios Playwright hors ligne                                       |
-| `pnpm build`              | Build de production                                                   |
-| `pnpm db:seed -- --reset` | Recharge les données de démonstration                                 |
+| Commande                                                                                | Effet                                                                 |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `pnpm dev`                                                                              | API et application en mode développement                              |
+| `pnpm lint`                                                                             | ESLint et vérification des types                                      |
+| `pnpm db:test:prepare`                                                                  | Crée et migre la base de test (une fois, puis après chaque migration) |
+| `pnpm test`                                                                             | Tests unitaires, API et synchronisation (PostgreSQL requis)           |
+| `pnpm e2e`                                                                              | Scénarios Playwright hors ligne                                       |
+| `pnpm build`                                                                            | Build de production                                                   |
+| `pnpm db:seed -- --reset`                                                               | Recharge les données de démonstration                                 |
+| `pnpm --filter @chantier/api company:create -- --entreprise … --patron … --telephone …` | Crée une entreprise et son patron (inscription fermée en production)  |
 
 Pour Playwright, la première fois : `pnpm --filter @chantier/web exec playwright install chromium`
 (ou `PW_CHANNEL=chrome pnpm e2e` pour utiliser le Chrome déjà installé).
+
+## Production
+
+Tout ce qu'il faut pour mettre en service, sauvegarder et surveiller est dans
+[docs/EXPLOITATION.md](docs/EXPLOITATION.md) et le dossier [deploy/](deploy/).
 
 ## Variables d'environnement
 
@@ -83,7 +89,8 @@ Toutes sont décrites dans [.env.example](.env.example). En production, définir
 `DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGINS`, `NODE_ENV=production`,
 `ALLOW_REGISTRATION=false` et `OTP_PROVIDER=disabled` (tant qu'aucun fournisseur SMS ou
 WhatsApp n'est branché). L'API refuse de démarrer en production avec les secrets d'exemple ou
-avec `OTP_PROVIDER=console`.
+avec `OTP_PROVIDER=console` ou `ALLOW_REGISTRATION=true`. Facultatif : `SENTRY_DSN` pour le
+suivi des erreurs.
 
 ## Conventions
 

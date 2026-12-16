@@ -3,6 +3,7 @@ export * from './auth';
 export * from './company';
 export * from './entities';
 export * from './format';
+export * from './operations';
 export * from './payroll';
 export * from './privacy';
 export * from './roles';
