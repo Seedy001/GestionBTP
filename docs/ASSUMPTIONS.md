@@ -194,6 +194,36 @@ l'inspection du travail.
 47. **Liste des comptes.** Le conducteur de travaux peut lire la liste des comptes (pour choisir
     les chefs de chantier d'un chantier) ; seul le patron les crée et les modifie.
 
+## Choix techniques de l'étape 4 — DÉCISION
+
+Mode d'emploi complet : [EXPLOITATION.md](EXPLOITATION.md).
+
+48. **Déploiement sans hébergeur choisi.** Un serveur Linux avec Docker suffit : images
+    construites par GitHub (registre `ghcr.io`), `docker compose` sur le serveur, Caddy pour le
+    HTTPS automatique et `/api` sur le même domaine. Le déploiement automatique reste éteint
+    (`DEPLOY_ENABLED`) tant que le serveur n'existe pas. `main` part en recette ; la
+    production se lance à la main et attend l'accord de Metsan (environnement GitHub protégé).
+49. **Retour arrière.** `deploy.sh` revient seul à la version précédente si l'API ne répond pas
+    en 3 minutes. Les migrations ne sont pas défaites : une sauvegarde est faite juste avant
+    chaque déploiement pour ce cas.
+50. **Entreprises créées par l'exploitant.** `ALLOW_REGISTRATION=true` est refusé en
+    production ; la commande `create-company` crée l'entreprise et son patron (journal
+    d'audit `company.created_by_operator`).
+51. **Sauvegardes.** `pg_dump` chaque nuit, vérifié, gardé 30 jours sur le serveur et copié
+    chiffré (age) hors du serveur ; la clé privée n'est jamais sur le serveur. Restauration
+    testée automatiquement chaque dimanche et dans la CI ; exercice complet à la main chaque
+    trimestre.
+52. **Suivi des erreurs.** Service compatible Sentry (Sentry ou GlitchTip), facultatif
+    (`SENTRY_DSN`). Les téléphones envoient leurs erreurs à l'API (`POST /client-errors`, sans
+    connexion, 20 par minute, 10 par ouverture de l'application), qui les transmet : un seul
+    réglage, et rien ne part directement du téléphone vers un tiers. Aucune donnée saisie,
+    aucune adresse IP, aucun nom.
+53. **Alerte si l'API tombe.** Workflow GitHub planifié toutes les 10 minutes (e-mail), en
+    attendant un service externe avec alerte par SMS une fois l'hébergeur choisi.
+54. **Saisies refusées.** Écran « Saisies refusées » pour le patron et le conducteur de
+    travaux, sur 7, 30 ou 90 jours, à partir des refus déjà enregistrés par la
+    synchronisation (aucune nouvelle table).
+
 ## Limites connues de la Phase 0
 
 - Seules 6 entités sont synchronisées (chantiers, lots, affectations d'utilisateurs et

@@ -6,11 +6,13 @@ import { ZodError } from 'zod';
 import type { PrismaClient } from './db';
 import type { Env } from './env';
 import { AppError } from './lib/errors';
+import { type ErrorReporter, noopErrorReporter } from './lib/error-reporter';
 import { ConsoleOtpSender, DisabledOtpSender, type OtpSender } from './lib/otp';
 import { attendanceRoutes } from './modules/attendance/routes';
 import { authRoutes } from './modules/auth/routes';
 import { companyRoutes } from './modules/company/routes';
 import { exportRoutes } from './modules/exports/routes';
+import { operationsRoutes } from './modules/operations/routes';
 import { payrollRoutes } from './modules/payroll/routes';
 import { privacyRoutes } from './modules/privacy/routes';
 import { syncRoutes } from './modules/sync/routes';
@@ -24,6 +26,8 @@ export interface AppOptions {
   loginRateLimit?: number;
   /** Envoi des codes « mot de passe oublié » (les tests passent un envoi en mémoire). */
   otpSender?: OtpSender;
+  /** Suivi des erreurs (Sentry) ; par défaut, journaux seulement. */
+  errorReporter?: ErrorReporter;
 }
 
 declare module 'fastify' {
@@ -32,6 +36,7 @@ declare module 'fastify' {
     env: Env;
     loginRateLimit: number;
     otpSender: OtpSender;
+    errorReporter: ErrorReporter;
   }
 }
 
@@ -57,6 +62,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   app.decorate('prisma', prisma);
   app.decorate('env', env);
   app.decorate('loginRateLimit', options.loginRateLimit ?? 10);
+  app.decorate('errorReporter', options.errorReporter ?? noopErrorReporter);
   app.decorate(
     'otpSender',
     options.otpSender ??
@@ -99,6 +105,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       return reply.status(status).send({ error: { code: 'bad_request' } });
     }
     request.log.error({ err: error }, 'Erreur interne');
+    app.errorReporter.serverError(error, {
+      method: request.method,
+      route: request.routeOptions.url,
+      role: request.auth?.role,
+      companyId: request.auth?.companyId,
+    });
     return reply.status(500).send({ error: { code: 'internal' } });
   });
 
@@ -106,7 +118,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     reply.status(404).send({ error: { code: 'not_found' } }),
   );
 
-  app.get('/health', async () => {
+  // Appelée toutes les 15 secondes par Docker et par la surveillance : pas dans les journaux.
+  app.get('/health', { logLevel: 'warn' }, async () => {
     await prisma.$queryRaw`SELECT 1`;
     return { status: 'ok' };
   });
@@ -120,6 +133,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(payrollRoutes, { prefix: '/payroll' });
   await app.register(exportRoutes, { prefix: '/exports' });
   await app.register(privacyRoutes, { prefix: '/privacy' });
+  await app.register(operationsRoutes);
 
   return app;
 }

@@ -101,11 +101,14 @@ Le droit de **rectification** passe par les écrans existants (fiche ouvrier, co
    `privacy.worker.hosting` dans `apps/web/src/i18n/locales/fr.json`) avec le nom et le pays de
    l'hébergeur, puis augmenter `PRIVACY_NOTICE_VERSION`.
 2. Déclaration auprès de la CDP (ou autorisation si les données partent hors du Sénégal).
-3. Tâche planifiée quotidienne pour `privacy:purge`.
-4. Proxy inverse : servir l'API sous `/api` sur le même domaine que l'application, en HTTPS
-   (le cookie de session est `Secure` en production et `SameSite=Strict`). Y poser aussi la
-   politique de l'application en en-tête HTTP, avec `frame-ancestors 'none'` qu'une balise
-   `<meta>` ne peut pas porter : la valeur est celle de `apps/web/csp.ts` suivie de
-   `; frame-ancestors 'none'`.
-5. Sauvegardes : elles contiennent les données d'avant un effacement ; leur durée de rétention
-   (par exemple 30 jours) est à écrire dans la note.
+3. ~~Tâche planifiée quotidienne pour `privacy:purge`.~~ Fait à l'étape 4 : service `purge`
+   de `deploy/compose.yml`.
+4. ~~Proxy inverse~~ Fait à l'étape 4 : Caddy (`deploy/Caddyfile`) sert l'API sous `/api` sur
+   le même domaine, en HTTPS, avec la politique de l'application en en-tête HTTP et
+   `frame-ancestors 'none'`.
+5. Sauvegardes : elles contiennent les données d'avant un effacement. Elles sont gardées
+   **30 jours** (étape 4, [EXPLOITATION.md](EXPLOITATION.md)) : à écrire dans la note, avec
+   le lieu du stockage externe une fois choisi.
+6. Suivi des erreurs : si Sentry (hors du Sénégal) est retenu plutôt que GlitchTip hébergé
+   avec l'application, le citer dans la note. Il ne reçoit aucune donnée saisie, ni nom, ni
+   adresse IP.

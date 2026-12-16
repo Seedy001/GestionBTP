@@ -27,6 +27,7 @@ import { hashPassword, verifyDummyPassword, verifyPassword } from '../../lib/pas
 import { signAccessToken } from '../../lib/tokens';
 import { readPayrollRules } from '../../lib/payroll-rules';
 import { getAuth } from '../../plugins/auth';
+import { createCompanyWithOwner } from '../company/create';
 
 interface UserRecord {
   id: string;
@@ -186,27 +187,13 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
     const passwordHash = await hashPassword(body.password);
     const session = await prisma.$transaction(async (tx) => {
-      const company = await tx.company.create({
-        data: { id: uuidv7(), name: body.companyName },
-      });
-      await tx.syncState.create({ data: { companyId: company.id } });
-      const user = await tx.user.create({
-        data: {
-          id: uuidv7(),
-          companyId: company.id,
-          name: body.ownerName,
-          phone: body.phone,
-          passwordHash,
-          role: 'owner',
-        },
-      });
-      await audit(tx, {
-        companyId: company.id,
-        userId: user.id,
-        action: 'company.registered',
-        entity: 'company',
-        entityId: company.id,
+      const { company, user } = await createCompanyWithOwner(tx, {
+        companyName: body.companyName,
+        ownerName: body.ownerName,
+        phone: body.phone,
+        passwordHash,
         deviceId: body.deviceId,
+        auditAction: 'company.registered',
       });
       return openSession(tx, user, company, body.deviceId);
     });

@@ -1,0 +1,36 @@
+# Proxy de production : HTTPS automatique (Let's Encrypt), application web et API sur le même
+# domaine. SITE_ADDRESS est le nom de domaine (ex. chantier.exemple.sn) ; « localhost » pour un
+# essai local (certificat interne de Caddy). Le certificat se renouvelle tout seul.
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		-Server
+	}
+
+	# API : /api/auth/login → api:3000/auth/login. Fastify fait confiance au proxy pour
+	# l'adresse IP réelle (limites de connexion).
+	handle_path /api/* {
+		reverse_proxy api:3000
+	}
+
+	# Application (PWA) : fichiers statiques, toute autre adresse renvoie index.html.
+	handle {
+		root * /srv
+		# Politique CSP de apps/web/csp.ts + frame-ancestors (fichier écrit au build de l'image).
+		import /etc/caddy/csp.caddy
+		# Fichiers à nom versionné : gardés un an. Le reste est revalidé à chaque ouverture,
+		# pour que les téléphones reçoivent la nouvelle version (service worker).
+		@versioned path /assets/*
+		header @versioned Cache-Control "public, max-age=31536000, immutable"
+		@other not path /assets/*
+		header @other Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

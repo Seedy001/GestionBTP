@@ -248,7 +248,8 @@
       "workers": "Ouvriers",
       "accounts": "Comptes",
       "company": "Entreprise et paie",
-      "holidays": "Jours fériés"
+      "holidays": "Jours fériés",
+      "rejections": "Saisies refusées"
     }
   },
   "storage": {
@@ -662,5 +663,18 @@
       "offline": "Pas de réseau. Réessayez plus tard.",
       "unknown": "L'effacement a échoué. Réessayez."
     }
+  },
+  "rejections": {
+    "title": "Saisies refusées",
+    "intro": "Saisies envoyées par les téléphones de l'entreprise et refusées par le serveur. Un refus qui revient souvent montre qu'un compte a besoin d'aide.",
+    "period": "Période",
+    "days_one": "{{count}} jour",
+    "days_other": "{{count}} jours",
+    "summary_one": "{{rejected}} refusée(s) sur {{count}} saisie reçue",
+    "summary_other": "{{rejected}} refusée(s) sur {{count}} saisies reçues",
+    "latest": "Derniers refus",
+    "empty": "Aucune saisie refusée sur cette période.",
+    "by": "{{name}}, le {{date}} à {{time}}",
+    "loadError": "Impossible de charger les refus. Réessayez plus tard."
   }
 }

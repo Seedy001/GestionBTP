@@ -39,6 +39,9 @@ const PrivacyNoticePage = lazy(() =>
 const AccountsPage = lazy(() =>
   import('../features/accounts/AccountsPage').then((m) => ({ default: m.AccountsPage })),
 );
+const RejectionsPage = lazy(() =>
+  import('../features/operations/RejectionsPage').then((m) => ({ default: m.RejectionsPage })),
+);
 
 export function App() {
   const { status } = useSession();
@@ -67,6 +70,7 @@ export function App() {
           <Route path="paie" element={<PayrollPage />} />
           <Route path="entreprise" element={<CompanySettingsPage />} />
           <Route path="jours-feries" element={<HolidaysPage />} />
+          <Route path="saisies-refusees" element={<RejectionsPage />} />
           <Route path="stock" element={<StockPage />} />
           <Route path="finances" element={<FinancesPage />} />
           <Route path="plus" element={<MorePage />} />

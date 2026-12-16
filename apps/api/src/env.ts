@@ -32,6 +32,15 @@ const envSchema = z.object({
   ALLOW_REGISTRATION: booleanString.default(false),
   /** Envoi des codes « mot de passe oublié » : `console` (dév.) ou `disabled`. Voir lib/otp.ts. */
   OTP_PROVIDER: z.enum(['console', 'disabled']).default('console'),
+  /** Suivi des erreurs (Sentry ou GlitchTip). Vide : erreurs dans les journaux seulement. */
+  SENTRY_DSN: z
+    .url()
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  /** Nom de l'environnement dans le suivi des erreurs (production, recette…). */
+  SENTRY_ENVIRONMENT: z.string().default('production'),
+  /** Version déployée (commit), écrite par le déploiement. */
+  APP_RELEASE: z.string().default('dev'),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -60,6 +69,13 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (env.NODE_ENV === 'production') {
     if (INSECURE_DEFAULTS.includes(env.JWT_SECRET)) {
       throw new Error('Secret d’exemple détecté : définir JWT_SECRET avant la mise en production.');
+    }
+    // N'importe qui pourrait créer une entreprise : en production, l'exploitant les crée avec
+    // la commande company:create (voir docs/EXPLOITATION.md).
+    if (env.ALLOW_REGISTRATION) {
+      throw new Error(
+        'ALLOW_REGISTRATION=true est interdit en production : créer les entreprises avec la commande company:create.',
+      );
     }
     // Les codes écrits dans les journaux ne protègent rien : interdit en production.
     if (env.OTP_PROVIDER === 'console') {

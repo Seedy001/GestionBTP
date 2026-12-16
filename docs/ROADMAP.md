@@ -89,6 +89,13 @@ choix de l'hébergeur change les démarches.
 **Pourquoi ici :** après les étapes 1 à 3, une première entreprise peut pointer et sortir sa
 paie. Un essai réel à ce stade guide les étapes suivantes.
 
+**Fait sans hébergeur (décembre 2026) :** images Docker et `deploy/compose.yml` (HTTPS
+automatique, purge quotidienne), déploiement depuis GitHub avec retour arrière, création des
+entreprises par l'exploitant, sauvegardes chiffrées hors serveur avec restauration testée,
+suivi des erreurs du serveur et des téléphones, alerte si l'API tombe, écran des saisies
+refusées. **Reste** une fois l'hébergeur choisi : la liste de
+[EXPLOITATION.md](EXPLOITATION.md), partie 7.
+
 ## Étape 5 · Photos, réserves, planning et journal du jour (#3)
 
 - Photos sur S3 / MinIO, réserves avec photo avant / après, planning simple par lot avec écart
