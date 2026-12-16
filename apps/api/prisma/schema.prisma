@@ -292,6 +292,7 @@ model Project {
   budgets            Budget[]
   clientPayments     ClientPayment[]
   punchItems         PunchItem[]
+  progressEntries    ProgressEntry[]
 
   @@index([companyId, serverSeq])
   @@map("projects")
@@ -319,16 +320,21 @@ model ProjectMember {
 }
 
 model Lot {
-  id        String  @id @db.Uuid
-  companyId String  @map("company_id") @db.Uuid
-  projectId String  @map("project_id") @db.Uuid
-  name      String
+  id           String    @id @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  projectId    String    @map("project_id") @db.Uuid
+  name         String
   /// Montant du lot HT (FCFA).
-  amount    BigInt  @default(0)
+  amount       BigInt    @default(0)
   /// Ordre d'affichage.
-  position  Int     @default(0)
+  position     Int       @default(0)
   /// Poids dans l'avancement global du chantier.
-  weight    Decimal @default(1) @db.Decimal(8, 3)
+  weight       Decimal   @default(1) @db.Decimal(8, 3)
+  /**
+   * Planning simple (étape 5) : dates prévues du lot. L'avancement vient des relevés.
+   */
+  plannedStart DateTime? @map("planned_start") @db.Date
+  plannedEnd   DateTime? @map("planned_end") @db.Date
 
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
@@ -651,7 +657,6 @@ model DailyReport {
 
   company Company @relation(fields: [companyId], references: [id])
   project Project @relation(fields: [projectId], references: [id])
-  photos  Photo[]
 
   @@unique([projectId, date])
   @@index([companyId, serverSeq])
@@ -685,10 +690,9 @@ model Photo {
   createdBy String?   @map("created_by") @db.Uuid
   serverSeq BigInt    @default(0) @map("server_seq")
 
-  company     Company      @relation(fields: [companyId], references: [id])
-  project     Project      @relation(fields: [projectId], references: [id])
-  lot         Lot?         @relation(fields: [lotId], references: [id])
-  dailyReport DailyReport? @relation(fields: [dailyReportId], references: [id])
+  company Company @relation(fields: [companyId], references: [id])
+  project Project @relation(fields: [projectId], references: [id])
+  lot     Lot?    @relation(fields: [lotId], references: [id])
 
   @@index([companyId, serverSeq])
   @@index([projectId, takenAt])
@@ -702,6 +706,10 @@ model Photo {
 model ProgressEntry {
   id        String   @id @db.Uuid
   companyId String   @map("company_id") @db.Uuid
+  /**
+   * Chantier du lot (recopié : périmètre du chef de chantier, synchronisation).
+   */
+  projectId String   @map("project_id") @db.Uuid
   lotId     String   @map("lot_id") @db.Uuid
   date      DateTime @db.Date
   /// Pourcentage d'avancement CUMULÉ du lot (0 à 100).
@@ -715,10 +723,15 @@ model ProgressEntry {
   serverSeq BigInt    @default(0) @map("server_seq")
 
   company Company @relation(fields: [companyId], references: [id])
+  project Project @relation(fields: [projectId], references: [id])
   lot     Lot     @relation(fields: [lotId], references: [id])
 
+  /**
+   * Un relevé par lot et par jour (deux saisies hors ligne du même jour sont fusionnées).
+   */
+  @@unique([lotId, date])
   @@index([companyId, serverSeq])
-  @@index([lotId, date])
+  @@index([projectId])
   @@map("progress_entries")
 }
 

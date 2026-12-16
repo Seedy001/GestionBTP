@@ -1,10 +1,14 @@
 import type {
   AttendanceRow,
+  DailyReportRow,
   LotRow,
   MutationOp,
   ProjectMemberRow,
   ProjectRow,
+  PhotoRow,
+  ProgressEntryRow,
   ProjectWorkerRow,
+  PunchItemRow,
   RejectionCode,
   SyncEntity,
   WorkerRow,
@@ -47,6 +51,21 @@ export interface OutboxEntry {
   lastError?: { code: RejectionCode | 'network' | 'server'; message?: string };
 }
 
+/**
+ * Fichier d'une photo, gardé sur le téléphone.
+ * - uploaded = 0 : prise sur ce téléphone, pas encore envoyée. Jamais supprimée avant l'envoi.
+ * - uploaded = 1 : envoyée, ou téléchargée pour l'affichage (cache, peut être vidé).
+ * Stockée en ArrayBuffer (plus fiable que Blob dans IndexedDB sur les vieux téléphones).
+ */
+export interface PhotoFileEntry {
+  /** Identifiant de la photo (photo.id). */
+  id: string;
+  data: ArrayBuffer;
+  type: string;
+  uploaded: 0 | 1;
+  storedAt: string;
+}
+
 export interface MetaEntry {
   key: string;
   value: unknown;
@@ -66,6 +85,11 @@ export class LocalDb extends Dexie {
   worker!: Table<WorkerRow, string>;
   projectWorker!: Table<ProjectWorkerRow, string>;
   attendance!: Table<AttendanceRow, string>;
+  dailyReport!: Table<DailyReportRow, string>;
+  photo!: Table<PhotoRow, string>;
+  punchItem!: Table<PunchItemRow, string>;
+  progressEntry!: Table<ProgressEntryRow, string>;
+  photoFile!: Table<PhotoFileEntry, string>;
   outbox!: Table<OutboxEntry, number>;
   meta!: Table<MetaEntry, string>;
 
@@ -82,6 +106,14 @@ export class LocalDb extends Dexie {
       attendance: 'id, [projectId+date], [workerId+projectId+date]',
       outbox: '++localSeq, &mutationId, status, [entity+entityId]',
       meta: 'key',
+    });
+    // Étape 5 : journal du jour, photos (fiches et fichiers), réserves, relevés d'avancement.
+    this.version(2).stores({
+      dailyReport: 'id, [projectId+date]',
+      photo: 'id, projectId, dailyReportId, punchItemId',
+      punchItem: 'id, projectId, status',
+      progressEntry: 'id, projectId, lotId',
+      photoFile: 'id, uploaded, storedAt',
     });
   }
 

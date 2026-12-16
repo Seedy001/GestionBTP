@@ -31,7 +31,17 @@ export interface Repository {
 }
 
 type ModelKey =
-  'project' | 'lot' | 'projectMember' | 'worker' | 'projectWorker' | 'attendance' | 'user';
+  | 'project'
+  | 'lot'
+  | 'projectMember'
+  | 'worker'
+  | 'projectWorker'
+  | 'attendance'
+  | 'dailyReport'
+  | 'photo'
+  | 'punchItem'
+  | 'progressEntry'
+  | 'user';
 
 /**
  * Accès générique à une table.
@@ -54,10 +64,23 @@ export interface ServerEntityConfig {
   model: Exclude<ModelKey, 'user'>;
   /** Champs « date sans heure » (AAAA-MM-JJ côté téléphone, DATE côté base). */
   dateOnlyFields: readonly string[];
+  /** Champs date et heure (ISO 8601 côté téléphone, TIMESTAMPTZ côté base). */
+  dateTimeFields?: readonly string[];
   /** Champs gérés par le serveur mais visibles du téléphone (jamais modifiables par lui). */
   serverFields?: readonly string[];
-  /** Références à vérifier : la ligne visée doit exister DANS LA MÊME ENTREPRISE. */
+  /**
+   * Références à vérifier : la ligne visée doit exister DANS LA MÊME ENTREPRISE, et, si elle
+   * appartient à un chantier, dans le MÊME CHANTIER que la ligne écrite.
+   */
   references: Readonly<Record<string, ModelKey>>;
+  /**
+   * Références souples (hypothèse n° 22) : pas de clé étrangère ni de contrôle d'existence (la
+   * ligne visée peut arriver plus tard), mais un identifiant fusionné par le serveur (doublon
+   * logique) est remplacé par celui de la ligne conservée.
+   */
+  softReferences?: Readonly<Record<string, SyncEntity>>;
+  /** Champs calculés par le serveur à chaque écriture (ex. heure de levée d'une réserve). */
+  derive?: (before: DbRow | null, data: Record<string, unknown>) => Record<string, unknown>;
   /**
    * Clé métier unique. Si une création vise une clé déjà prise par une autre ligne
    * (doublon logique : deux téléphones ont saisi la même chose hors ligne), on fusionne.
@@ -67,6 +90,17 @@ export interface ServerEntityConfig {
   /** Élément verrouillé : modification refusée sauf rôle autorisé, avec trace d'audit. */
   isLocked?: (row: DbRow) => boolean;
 }
+
+/** Texte du journal : les deux saisies sont gardées, l'une sous l'autre. */
+function joinTexts(existing: unknown, incoming: unknown): string | null {
+  const a = typeof existing === 'string' ? existing.trim() : '';
+  const b = typeof incoming === 'string' ? incoming.trim() : '';
+  if (!a) return b || null;
+  if (!b || a === b || a.includes(b)) return a;
+  return `${a}\n— ${b}`.slice(0, 4000);
+}
+
+const DAILY_REPORT_TEXTS = ['workDone', 'incidents', 'observations'] as const;
 
 /** Réactive une affectation supprimée ; sinon ne change rien. */
 const reviveOnly = (): MergeOutcome => ({ data: { deletedAt: null }, needsReview: false });
@@ -79,7 +113,8 @@ export const SERVER_ENTITIES: Record<SyncEntity, ServerEntityConfig> = {
   },
   lot: {
     model: 'lot',
-    dateOnlyFields: [],
+    // Planning simple : dates prévues de début et de fin (étape 5).
+    dateOnlyFields: ['plannedStart', 'plannedEnd'],
     references: { projectId: 'project' },
   },
   projectMember: {
@@ -159,5 +194,78 @@ export const SERVER_ENTITIES: Record<SyncEntity, ServerEntityConfig> = {
     },
     // Un pointage validé par le conducteur de travaux est verrouillé.
     isLocked: (row) => row.validatedAt != null,
+  },
+  dailyReport: {
+    model: 'dailyReport',
+    dateOnlyFields: ['date'],
+    references: { projectId: 'project' },
+    // Un journal par chantier et par jour.
+    naturalKey: ['projectId', 'date'],
+    /**
+     * Deux journaux du même jour (deux téléphones hors ligne) : rien n'est perdu. Les textes sont
+     * mis bout à bout, l'effectif garde le plus grand, la météo est celle de la dernière saisie.
+     */
+    merge: (existing, incoming) => {
+      if (existing.deletedAt !== null) {
+        return { data: { ...incoming, deletedAt: null }, needsReview: false };
+      }
+      const data: Record<string, unknown> = { deletedAt: null };
+      for (const field of DAILY_REPORT_TEXTS) {
+        if (field in incoming) data[field] = joinTexts(existing[field], incoming[field]);
+      }
+      if (incoming.weather != null) data.weather = incoming.weather;
+      if (incoming.headcount != null) {
+        data.headcount = Math.max(Number(existing.headcount ?? 0), Number(incoming.headcount));
+      }
+      const needsReview = DAILY_REPORT_TEXTS.some(
+        (field) => !!existing[field] && !!incoming[field] && existing[field] !== incoming[field],
+      );
+      return { data, needsReview };
+    },
+  },
+  photo: {
+    model: 'photo',
+    dateOnlyFields: [],
+    dateTimeFields: ['takenAt'],
+    // Arrivée du fichier : écrite par la route d'envoi, jamais par le téléphone.
+    serverFields: ['uploadStatus'],
+    references: { projectId: 'project', lotId: 'lot' },
+    softReferences: { dailyReportId: 'dailyReport', punchItemId: 'punchItem' },
+  },
+  punchItem: {
+    model: 'punchItem',
+    dateOnlyFields: ['dueDate'],
+    serverFields: ['resolvedAt'],
+    references: { projectId: 'project', lotId: 'lot' },
+    softReferences: { beforePhotoId: 'photo', afterPhotoId: 'photo' },
+    // Heure de levée posée par le serveur ; effacée si la réserve est rouverte.
+    derive: (before, data) => {
+      if (!('status' in data)) return {};
+      if (data.status === 'levee') {
+        return before?.status === 'levee' ? {} : { resolvedAt: new Date() };
+      }
+      return { resolvedAt: null };
+    },
+  },
+  progressEntry: {
+    model: 'progressEntry',
+    dateOnlyFields: ['date'],
+    references: { projectId: 'project', lotId: 'lot' },
+    // Un relevé par lot et par jour.
+    naturalKey: ['lotId', 'date'],
+    /** Deux relevés du même lot le même jour : on garde le plus avancé (avancement cumulé). */
+    merge: (existing, incoming) => {
+      const revived = existing.deletedAt !== null;
+      const before = Number(existing.percent);
+      const after = Number(incoming.percent);
+      return {
+        data: {
+          percent: revived ? after : Math.max(before, after),
+          note: joinTexts(revived ? null : existing.note, incoming.note),
+          deletedAt: null,
+        },
+        needsReview: !revived && before !== after,
+      };
+    },
   },
 };

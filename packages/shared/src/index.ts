@@ -5,6 +5,7 @@ export * from './entities';
 export * from './format';
 export * from './operations';
 export * from './payroll';
+export * from './planning';
 export * from './privacy';
 export * from './roles';
 export * from './settings';

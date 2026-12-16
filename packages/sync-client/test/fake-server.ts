@@ -44,6 +44,9 @@ export class FakeServer implements SyncTransport {
   /** Lignes masquées au compte (hors de son périmètre). */
   hidden = new Set<string>();
   failNextFetch = false;
+  /** Fichiers des photos reçus. */
+  readonly files = new Map<string, { data: ArrayBuffer; type: string }>();
+  failNextUpload: 'network' | 'server' | null = null;
 
   async push(request: PushRequest): Promise<PushResponse> {
     this.pushCalls += 1;
@@ -141,6 +144,24 @@ export class FakeServer implements SyncTransport {
       });
     }
     return { changes };
+  }
+
+  async uploadPhoto(id: string, data: ArrayBuffer, type: string): Promise<void> {
+    if (this.failNextUpload) {
+      const kind = this.failNextUpload;
+      this.failNextUpload = null;
+      throw new TransportError(kind);
+    }
+    if (!this.rows.has(`photo:${id}`)) throw new TransportError('server', 'not_found');
+    this.files.set(id, { data, type });
+    // Comme le vrai serveur : la fiche passe « envoyée », avec un nouveau numéro.
+    this.remoteWrite('photo', id, { uploadStatus: 'envoyee' });
+  }
+
+  async downloadPhoto(id: string): Promise<{ data: ArrayBuffer; type: string }> {
+    const file = this.files.get(id);
+    if (!file) throw new TransportError('server', 'not_found');
+    return file;
   }
 
   /** Écriture faite par « un autre téléphone ». */

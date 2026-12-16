@@ -19,6 +19,7 @@
     "company:create": "tsx scripts/create-company.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1191.0",
     "@chantier/shared": "workspace:*",
     "@fastify/cors": "^11.0.0",
     "@fastify/helmet": "^13.0.0",

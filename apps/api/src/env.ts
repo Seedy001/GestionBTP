@@ -41,11 +41,25 @@ const envSchema = z.object({
   SENTRY_ENVIRONMENT: z.string().default('production'),
   /** Version déployée (commit), écrite par le déploiement. */
   APP_RELEASE: z.string().default('dev'),
+  /**
+   * Stockage des photos, compatible S3 (MinIO ou stockage objet de l'hébergeur).
+   * Sans S3_BUCKET + clés, l'envoi des photos est refusé (503) ; obligatoire en production.
+   */
+  S3_ENDPOINT: z
+    .url()
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  S3_REGION: z.string().min(1).default('auto'),
+  S3_BUCKET: z.string().optional(),
+  S3_ACCESS_KEY: z.string().optional(),
+  S3_SECRET_KEY: z.string().optional(),
+  S3_FORCE_PATH_STYLE: booleanString.default(true),
 });
 
 export type Env = z.infer<typeof envSchema>;
 
 const INSECURE_DEFAULTS = ['change-me-change-me-change-me-change-me'];
+const INSECURE_S3_SECRETS = ['minioadmin'];
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const parsed = envSchema.safeParse(source);
@@ -82,6 +96,15 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
       throw new Error(
         'OTP_PROVIDER=console est réservé au développement : choisir un fournisseur SMS/WhatsApp ou OTP_PROVIDER=disabled.',
       );
+    }
+    // Les photos de chantier sont une donnée de l'application : pas de production sans stockage.
+    if (!env.S3_BUCKET || !env.S3_ACCESS_KEY || !env.S3_SECRET_KEY) {
+      throw new Error(
+        'Stockage des photos manquant : définir S3_BUCKET, S3_ACCESS_KEY et S3_SECRET_KEY (voir docs/EXPLOITATION.md).',
+      );
+    }
+    if (INSECURE_S3_SECRETS.includes(env.S3_SECRET_KEY)) {
+      throw new Error('Secret d’exemple détecté : définir S3_SECRET_KEY avant la mise en production.');
     }
   }
   return env;

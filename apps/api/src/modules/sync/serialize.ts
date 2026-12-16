@@ -38,19 +38,22 @@ export function serializeRow(entity: SyncEntity, row: DbRow, role: Role): Record
   return out;
 }
 
-/** Convertit une charge utile validée en données Prisma (dates seules → Date à minuit UTC). */
+/** Convertit une charge utile validée en données Prisma (dates seules → Date à minuit UTC, dates et heures → Date). */
 export function toDbData(
   entity: SyncEntity,
   payload: Record<string, unknown>,
 ): Record<string, unknown> {
-  const { dateOnlyFields } = SERVER_ENTITIES[entity];
+  const { dateOnlyFields, dateTimeFields = [] } = SERVER_ENTITIES[entity];
   const data: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(payload)) {
     if (value === undefined) continue;
-    data[key] =
-      typeof value === 'string' && dateOnlyFields.includes(key)
-        ? new Date(`${value}T00:00:00.000Z`)
-        : value;
+    if (typeof value === 'string' && dateOnlyFields.includes(key)) {
+      data[key] = new Date(`${value}T00:00:00.000Z`);
+    } else if (typeof value === 'string' && dateTimeFields.includes(key)) {
+      data[key] = new Date(value);
+    } else {
+      data[key] = value;
+    }
   }
   return data;
 }

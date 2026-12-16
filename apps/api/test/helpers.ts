@@ -15,6 +15,7 @@ import { type PrismaClient, createPrisma } from '../src/db';
 import { type Env, loadEnv } from '../src/env';
 import type { ErrorReporter } from '../src/lib/error-reporter';
 import type { OtpSender } from '../src/lib/otp';
+import { MemoryPhotoStorage, type PhotoStorage } from '../src/lib/photo-storage';
 
 export interface TestContext {
   app: FastifyInstance;
@@ -23,7 +24,12 @@ export interface TestContext {
 }
 
 export async function createTestApp(
-  options: { loginRateLimit?: number; otpSender?: OtpSender; errorReporter?: ErrorReporter } = {},
+  options: {
+    loginRateLimit?: number;
+    otpSender?: OtpSender;
+    errorReporter?: ErrorReporter;
+    photoStorage?: PhotoStorage | null;
+  } = {},
 ): Promise<TestContext> {
   const env = loadEnv();
   const prisma = createPrisma(env.DATABASE_URL);
@@ -33,6 +39,7 @@ export async function createTestApp(
     loginRateLimit: options.loginRateLimit ?? 100_000,
     otpSender: options.otpSender,
     errorReporter: options.errorReporter,
+    photoStorage: options.photoStorage !== undefined ? options.photoStorage : new MemoryPhotoStorage(),
   });
   await app.ready();
   return { app, prisma, env };

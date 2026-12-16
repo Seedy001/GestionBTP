@@ -23,6 +23,9 @@ const production = {
   DATABASE_URL: 'postgresql://x:y@db:5432/z',
   JWT_SECRET: 'un-vrai-secret-de-production-0123456789-abcdef',
   OTP_PROVIDER: 'disabled',
+  S3_BUCKET: 'chantierfacile',
+  S3_ACCESS_KEY: 'cle-photos',
+  S3_SECRET_KEY: 'un-vrai-secret-photos',
 };
 
 describe('réglages de production', () => {
@@ -42,6 +45,11 @@ describe('réglages de production', () => {
       loadEnv({ ...production, JWT_SECRET: 'change-me-change-me-change-me-change-me' }),
     ).toThrow(/JWT_SECRET/);
     expect(() => loadEnv({ ...production, OTP_PROVIDER: 'console' })).toThrow(/OTP_PROVIDER/);
+  });
+
+  it('refuse de démarrer sans stockage des photos, ou avec le secret d’exemple', () => {
+    expect(() => loadEnv({ ...production, S3_BUCKET: '' })).toThrow(/S3_BUCKET/);
+    expect(() => loadEnv({ ...production, S3_SECRET_KEY: 'minioadmin' })).toThrow(/S3_SECRET_KEY/);
   });
 });
 

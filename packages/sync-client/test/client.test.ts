@@ -332,3 +332,64 @@ describe('périmètre du compte', () => {
     expect(await timed.oldestPendingAt()).toBe('2026-11-11T08:00:00.000Z');
   });
 });
+
+describe('photos', () => {
+  const jpeg = () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).buffer;
+  const photo = () => ({ projectId, caption: 'Coffrage poteau P3', takenAt: '2026-12-16T09:30:00.000Z' });
+
+  it('la fiche part d’abord, le fichier ensuite ; rien ne se perd sans réseau', async () => {
+    const id = await client.addPhoto(photo(), { data: jpeg(), type: 'image/jpeg' });
+    expect(await client.pendingPhotoCount()).toBe(1);
+
+    server.failNextPush = 'before';
+    await client.sync();
+    expect(server.files.size).toBe(0);
+    expect(await client.pendingPhotoCount()).toBe(1);
+
+    const report = await client.sync();
+    expect(report.photosUploaded).toBe(1);
+    expect(server.files.get(id)?.type).toBe('image/jpeg');
+    expect(await client.pendingPhotoCount()).toBe(0);
+    // Le fichier reste en cache pour l'affichage hors ligne.
+    expect(await client.photoFile(id)).not.toBeNull();
+    // La fiche reçue au passage suivant dit « envoyée ».
+    await client.sync();
+    expect((await db.photo.get(id))?.uploadStatus).toBe('envoyee');
+  });
+
+  it('coupure pendant l’envoi du fichier : on réessaie au passage suivant', async () => {
+    const id = await client.addPhoto(photo(), { data: jpeg(), type: 'image/jpeg' });
+    server.failNextUpload = 'network';
+    await client.sync();
+    expect(client.getStatus().lastError).toBe('network');
+    expect(await client.pendingPhotoCount()).toBe(1);
+
+    await client.sync();
+    expect(server.files.has(id)).toBe(true);
+  });
+
+  it('fiche refusée : le fichier reste sur le téléphone', async () => {
+    server.rejectEntity = { entity: 'photo', code: 'forbidden' };
+    await client.addPhoto(photo(), { data: jpeg(), type: 'image/jpeg' });
+    await client.sync();
+    expect(server.files.size).toBe(0);
+    expect(await client.pendingPhotoCount()).toBe(1);
+  });
+
+  it('une photo d’un autre téléphone est téléchargée puis gardée', async () => {
+    const id = uuidv7();
+    server.remoteWrite('photo', id, { ...photo(), uploadStatus: 'envoyee' });
+    server.files.set(id, { data: jpeg(), type: 'image/jpeg' });
+    await client.sync();
+
+    expect(await client.photoFile(id)).not.toBeNull();
+    server.files.clear();
+    expect(await client.photoFile(id)).not.toBeNull(); // depuis le cache
+  });
+
+  it('un changement de compte est refusé tant qu’une photo n’est pas envoyée', async () => {
+    await client.addPhoto(photo(), { data: jpeg(), type: 'image/jpeg' });
+    await db.outbox.clear(); // la fiche est partie, pas le fichier
+    await expect(client.bindUser(uuidv7())).rejects.toBeInstanceOf(PendingDataError);
+  });
+});
