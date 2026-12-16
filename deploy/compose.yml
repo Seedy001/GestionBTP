@@ -23,7 +23,7 @@ x-api-env: &api-env
   SENTRY_DSN: ${SENTRY_DSN:-}
   SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
   APP_RELEASE: ${IMAGE_TAG:-local}
-  # Photos de chantier : stockage compatible S3 (celui de l'hébergeur, ou MinIO sur ce serveur
+  # Photos de chantier : stockage compatible S3 (celui de l'hébergeur, ou un serveur S3 local
   # avec le profil « photos-local »). Voir docs/EXPLOITATION.md, partie 5.
   S3_ENDPOINT: ${S3_ENDPOINT:-}
   S3_REGION: ${S3_REGION:-auto}
@@ -51,18 +51,30 @@ services:
     <<: *logs
 
   # Stockage des photos sur ce serveur, si l'hébergeur n'a pas de stockage objet :
-  # COMPOSE_PROFILES=photos-local dans .env. Ses données sont dans le volume « minio-data ».
-  minio:
-    image: ${MINIO_IMAGE:-minio/minio}
+  # COMPOSE_PROFILES=photos-local dans .env. Serveur compatible S3 (Versity S3 Gateway) ;
+  # photos dans le volume « photos-data », anciennes versions dans « photos-versions ».
+  s3:
+    image: ${S3_LOCAL_IMAGE:-versity/versitygw:v1.12.0}
     profiles: ['photos-local']
     restart: unless-stopped
-    command: server /data
+    command:
+      [
+        '--port',
+        ':9000',
+        '--region',
+        '${S3_REGION:-us-east-1}',
+        'posix',
+        '--versioning-dir',
+        '/versions',
+        '/data',
+      ]
     environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?à définir dans .env}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?à définir dans .env}
+      ROOT_ACCESS_KEY: ${S3_ACCESS_KEY:?à définir dans .env}
+      ROOT_SECRET_KEY: ${S3_SECRET_KEY:?à définir dans .env}
     # Aucun port publié : seule l'API y accède.
     volumes:
-      - minio-data:/data
+      - photos-data:/data
+      - photos-versions:/versions
     <<: *logs
 
   # À chaque démarrage : vérifie le stockage des photos, crée le compartiment et active le
@@ -73,7 +85,7 @@ services:
     environment: *api-env
     command: ['node', 'dist/scripts/setup-photo-bucket.js']
     depends_on:
-      minio: { condition: service_started, required: false }
+      s3: { condition: service_started, required: false }
     <<: *logs
 
   api:
@@ -147,6 +159,7 @@ services:
 
 volumes:
   postgres-data:
-  minio-data:
+  photos-data:
+  photos-versions:
   caddy-data:
   caddy-config:

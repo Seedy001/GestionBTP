@@ -124,17 +124,23 @@ jobs:
           # La démo contient des ouvriers et des pointages : ils doivent revenir.
           grep -Eq '[1-9][0-9]* ouvrier' restauration.log
           grep -Eq '[1-9][0-9]* pointage' restauration.log
-      - name: Stockage des photos sur un vrai MinIO (compartiment, versionnage, lecture)
+      - name: Stockage des photos sur un vrai serveur S3 (compartiment, versionnage, lecture)
         env:
           S3_TEST_ENDPOINT: http://localhost:9000
+          S3_TEST_ACCESS_KEY: ci-photos
+          S3_TEST_SECRET_KEY: ci-photos-secret
         run: |
-          docker run -d --name minio -p 9000:9000 \
-            -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin \
-            minio/minio server /data
+          # Versity S3 Gateway : la même image que le stockage des photos sur le serveur.
+          docker run -d --name s3 -p 9000:9000 \
+            -e ROOT_ACCESS_KEY="$S3_TEST_ACCESS_KEY" -e ROOT_SECRET_KEY="$S3_TEST_SECRET_KEY" \
+            versity/versitygw:v1.12.0 \
+            --port :9000 --region us-east-1 --health /health \
+            posix --versioning-dir /tmp/versions /tmp/vgw
           for i in $(seq 1 30); do
-            curl -fs http://localhost:9000/minio/health/live && break
+            curl -s -o /dev/null http://localhost:9000/health && break
             sleep 1
           done
+          docker logs s3
           pnpm --filter @chantier/api exec vitest run test/photo-storage-s3.test.ts
       - name: Les images de l'API et de l'application se construisent
         run: |

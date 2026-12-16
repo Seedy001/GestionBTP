@@ -42,7 +42,7 @@ const envSchema = z.object({
   /** Version déployée (commit), écrite par le déploiement. */
   APP_RELEASE: z.string().default('dev'),
   /**
-   * Stockage des photos, compatible S3 (MinIO ou stockage objet de l'hébergeur).
+   * Stockage des photos, compatible S3 (stockage objet de l'hébergeur ou serveur S3 local).
    * Sans S3_BUCKET + clés, l'envoi des photos est refusé (503) ; obligatoire en production.
    */
   S3_ENDPOINT: z
@@ -59,7 +59,7 @@ const envSchema = z.object({
 export type Env = z.infer<typeof envSchema>;
 
 const INSECURE_DEFAULTS = ['change-me-change-me-change-me-change-me'];
-const INSECURE_S3_SECRETS = ['minioadmin'];
+const INSECURE_S3_SECRETS = ['minioadmin', 'photos-dev-secret'];
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const parsed = envSchema.safeParse(source);

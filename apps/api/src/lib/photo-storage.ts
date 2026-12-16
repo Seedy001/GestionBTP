@@ -27,7 +27,7 @@ export interface S3Settings {
   forcePathStyle: boolean;
 }
 
-/** Stockage compatible S3 : MinIO sur le serveur du pilote, ou le stockage objet de l'hébergeur. */
+/** Stockage compatible S3 : serveur S3 local (Versity S3 Gateway), ou le stockage objet de l'hébergeur. */
 export class S3PhotoStorage implements PhotoStorage {
   private readonly client: S3Client;
 

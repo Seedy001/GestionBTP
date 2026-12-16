@@ -15,7 +15,7 @@ Téléphone (PWA React)                                Serveur
 │   │            ├ données     │   GET  /sync/pull  │        │                 │
 │   │            └ outbox      │ ◄───────────────── │        ▼                 │
 │   ▼                          │                    │ PostgreSQL 16 (Prisma)   │
-│ Service worker (interface    │                    │ S3 / MinIO (photos)      │
+│ Service worker (interface    │                    │ Stockage S3 (photos)     │
 │ en cache, ouverture offline) │                    └──────────────────────────┘
 └──────────────────────────────┘
 ```

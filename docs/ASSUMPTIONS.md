@@ -240,8 +240,9 @@ Mode d'emploi complet : [EXPLOITATION.md](EXPLOITATION.md).
     JPEG seulement). Les 150 dernières photos venues d'autres téléphones restent en cache ;
     celles prises sur le téléphone y restent jusqu'à leur envoi. Les rattachements d'une photo
     (journal, réserve) suivent la ligne conservée après une fusion (hypothèse n° 22).
-58. **Stockage des photos** : compatible S3 (stockage objet de l'hébergeur, ou MinIO sur le
-    même serveur), avec **versionnage** pour qu'une photo écrasée ou effacée se récupère. Sans
+58. **Stockage des photos** : compatible S3 (stockage objet de l'hébergeur, ou Versity S3
+    Gateway sur le même serveur : le projet MinIO ne publie plus d'image Docker), avec
+    **versionnage** pour qu'une photo écrasée ou effacée se récupère. Sans
     stockage configuré, l'API refuse l'envoi des fichiers (`503`) et les photos attendent sur
     les téléphones ; la production exige le stockage.
 59. **Journal en PDF** : journal, pointage du jour et 12 photos au plus (celles du journal et

@@ -23,7 +23,7 @@ Prérequis : Node 22 ou plus, pnpm 10 (`corepack enable`), Docker.
 
 ```bash
 cp .env.example .env                    # 1. configuration locale
-docker compose up -d postgres minio     # 2. base de données et stockage
+docker compose up -d postgres s3        # 2. base de données et stockage des photos
 pnpm install                            # 3. dépendances
 pnpm db:migrate                         # 4. création des tables
 pnpm db:seed                            # 5. données de démonstration
