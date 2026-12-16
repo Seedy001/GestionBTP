@@ -7,8 +7,8 @@ import type { Db } from '../../db';
  *
  * - Patron, conducteur de travaux, comptable : toute l'entreprise (`projectIds` = null).
  * - Chef de chantier : seulement les chantiers où il est affecté (project_members), les lots,
- *   affectations, pointages, journaux, photos, réserves et relevés d'avancement de ces chantiers, et les ouvriers qui y sont (ou y ont été)
- *   affectés.
+ *   affectations, pointages, journaux, photos, réserves, relevés d'avancement, mouvements de stock et demandes de matériaux de ces chantiers, et les ouvriers qui y sont (ou y ont été)
+ *   affectés ; le catalogue des matériaux et des fournisseurs (sans prix) de l'entreprise.
  *
  * Le périmètre est relu à chaque requête : retirer une affectation coupe l'accès tout de suite.
  */
@@ -75,7 +75,13 @@ export function scopeFilter(scope: SyncScope, entity: SyncEntity): Record<string
     case 'photo':
     case 'punchItem':
     case 'progressEntry':
+    case 'materialRequest':
+    case 'stockMovement':
       return { projectId: { in: projects } };
+    // Catalogue de l'entreprise (noms et unités, sans prix) : visible de tous les rôles.
+    case 'material':
+    case 'supplier':
+      return {};
   }
 }
 

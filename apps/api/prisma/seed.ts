@@ -212,6 +212,222 @@ await prisma.$transaction(
       }
     }
 
+    // --- Matériaux et livraisons (étape 6) : quantités seulement, aucun prix ---
+    const materialSpecs = [
+      ['Ciment CPJ 45', 'sac', 50],
+      ['Fer de 10', 'barre', 40],
+      ['Fer de 12', 'barre', 30],
+      ['Sable de dune', 'voyage', 1],
+      ['Gravier 8/16', 'm3', 3],
+    ] as const;
+    const mat: Record<string, string> = {};
+    for (const [name, unit, alertThreshold] of materialSpecs) {
+      const material = await tx.material.create({
+        data: { ...meta(), name, unit, alertThreshold, createdBy: manager!.id },
+      });
+      mat[name] = material.id;
+    }
+    const quincaillerie = await tx.supplier.create({
+      data: {
+        ...meta(),
+        name: 'Quincaillerie Teranga',
+        phone: '33 800 00 01',
+        createdBy: manager!.id,
+      },
+    });
+    const carriere = await tx.supplier.create({
+      data: {
+        ...meta(),
+        name: 'Carrière du Cap-Vert',
+        phone: '33 800 00 02',
+        createdBy: manager!.id,
+      },
+    });
+
+    const mainSite = projectIds[0]!;
+    const mainLots = await tx.lot.findMany({
+      where: { projectId: mainSite },
+      orderBy: { position: 'asc' },
+    });
+    const structureLot = mainLots[1]?.id ?? mainLots[0]?.id ?? null;
+    const dateAt = (daysAgo: number) => new Date(dayOffset(daysAgo).getTime() + 9 * 3_600_000);
+
+    // Demande livrée (ciment), demande validée en attente de livraison (fer de 12),
+    // demande du chef de chantier qui attend la décision du bureau (gravier et ciment).
+    const delivered = await tx.materialRequest.create({
+      data: {
+        ...meta(),
+        projectId: mainSite,
+        items: [{ materialId: mat['Ciment CPJ 45']!, quantity: 200 }],
+        status: 'livree',
+        decidedAt: dateAt(10),
+        createdBy: foreman!.id,
+        createdAt: dateAt(11),
+      },
+    });
+    await tx.materialRequest.create({
+      data: {
+        ...meta(),
+        projectId: mainSite,
+        items: [{ materialId: mat['Fer de 12']!, quantity: 40 }],
+        neededBy: dayOffset(-2),
+        status: 'validee',
+        officeNote: 'Commande passée, livraison prévue cette semaine.',
+        decidedAt: dateAt(2),
+        createdBy: foreman!.id,
+        createdAt: dateAt(3),
+      },
+    });
+    await tx.materialRequest.create({
+      data: {
+        ...meta(),
+        projectId: mainSite,
+        items: [
+          { materialId: mat['Gravier 8/16']!, quantity: 6 },
+          { materialId: mat['Ciment CPJ 45']!, quantity: 100 },
+        ],
+        neededBy: dayOffset(-3),
+        note: 'Pour le coulage de la dalle du R+1.',
+        status: 'demandee',
+        createdBy: foreman!.id,
+        createdAt: dateAt(1),
+      },
+    });
+
+    const movements: {
+      site: string;
+      material: string;
+      type: 'entree' | 'sortie' | 'ajustement';
+      quantity: number;
+      daysAgo: number;
+      supplierId?: string;
+      voucherNumber?: string;
+      materialRequestId?: string;
+      lotId?: string | null;
+      note?: string;
+    }[] = [
+      {
+        site: mainSite,
+        material: 'Ciment CPJ 45',
+        type: 'entree',
+        quantity: 200,
+        daysAgo: 9,
+        supplierId: quincaillerie.id,
+        voucherNumber: 'BL-1042',
+        materialRequestId: delivered.id,
+      },
+      {
+        site: mainSite,
+        material: 'Fer de 10',
+        type: 'entree',
+        quantity: 120,
+        daysAgo: 9,
+        supplierId: quincaillerie.id,
+        voucherNumber: 'BL-1043',
+      },
+      {
+        site: mainSite,
+        material: 'Fer de 12',
+        type: 'entree',
+        quantity: 20,
+        daysAgo: 9,
+        supplierId: quincaillerie.id,
+        voucherNumber: 'BL-1043',
+      },
+      {
+        site: mainSite,
+        material: 'Sable de dune',
+        type: 'entree',
+        quantity: 3,
+        daysAgo: 7,
+        supplierId: carriere.id,
+        voucherNumber: '221',
+      },
+      {
+        site: mainSite,
+        material: 'Ciment CPJ 45',
+        type: 'sortie',
+        quantity: 40,
+        daysAgo: 6,
+        lotId: structureLot,
+      },
+      {
+        site: mainSite,
+        material: 'Fer de 10',
+        type: 'sortie',
+        quantity: 30,
+        daysAgo: 6,
+        lotId: structureLot,
+      },
+      {
+        site: mainSite,
+        material: 'Ciment CPJ 45',
+        type: 'sortie',
+        quantity: 45,
+        daysAgo: 5,
+        lotId: structureLot,
+      },
+      {
+        site: mainSite,
+        material: 'Fer de 12',
+        type: 'sortie',
+        quantity: 15,
+        daysAgo: 4,
+        lotId: structureLot,
+      },
+      {
+        site: mainSite,
+        material: 'Sable de dune',
+        type: 'sortie',
+        quantity: 2,
+        daysAgo: 4,
+        lotId: structureLot,
+      },
+      {
+        site: mainSite,
+        material: 'Ciment CPJ 45',
+        type: 'sortie',
+        quantity: 50,
+        daysAgo: 3,
+        lotId: structureLot,
+      },
+      {
+        site: mainSite,
+        material: 'Ciment CPJ 45',
+        type: 'ajustement',
+        quantity: -5,
+        daysAgo: 2,
+        note: 'Sacs abîmés par la pluie.',
+      },
+      {
+        site: projectIds[1]!,
+        material: 'Ciment CPJ 45',
+        type: 'entree',
+        quantity: 80,
+        daysAgo: 4,
+        supplierId: quincaillerie.id,
+        voucherNumber: 'BL-1051',
+      },
+    ];
+    for (const movement of movements) {
+      await tx.stockMovement.create({
+        data: {
+          ...meta(),
+          projectId: movement.site,
+          materialId: mat[movement.material]!,
+          type: movement.type,
+          quantity: movement.quantity,
+          supplierId: movement.supplierId ?? null,
+          voucherNumber: movement.voucherNumber ?? null,
+          materialRequestId: movement.materialRequestId ?? null,
+          lotId: movement.lotId ?? null,
+          date: dayOffset(movement.daysAgo),
+          note: movement.note ?? null,
+          createdBy: foreman!.id,
+        },
+      });
+    }
+
     await tx.syncState.create({ data: { companyId: DEMO_COMPANY_ID, lastSeq: seq } });
   },
   { timeout: 60_000, maxWait: 10_000 },

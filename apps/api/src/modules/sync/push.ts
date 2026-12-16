@@ -10,7 +10,13 @@ import {
 import type { Prisma, PrismaClient } from '../../db';
 import { audit } from '../../lib/audit';
 import { isPayClosed } from '../payroll/service';
-import { type DbRow, type Repository, repository, SERVER_ENTITIES } from './registry';
+import {
+  type CheckArgs,
+  type DbRow,
+  type Repository,
+  repository,
+  SERVER_ENTITIES,
+} from './registry';
 import { type SyncScope, canWriteProject } from './scope';
 import { serializeRow, toDbData } from './serialize';
 
@@ -197,6 +203,24 @@ async function inClosedPay(
   return isPayClosed(tx, ctx.companyId, row.projectId, date);
 }
 
+function checkArgs(
+  tx: Tx,
+  ctx: SyncContext,
+  op: CheckArgs['op'],
+  before: DbRow | null,
+  data: Record<string, unknown>,
+): CheckArgs {
+  return {
+    db: tx as unknown as CheckArgs['db'],
+    companyId: ctx.companyId,
+    userId: ctx.userId,
+    role: ctx.role,
+    op,
+    before,
+    data,
+  };
+}
+
 /** Applique une mutation. Un refus métier est un RÉSULTAT (pas une exception). */
 async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<MutationResult> {
   const definition = ENTITY_DEFINITIONS[m.entity];
@@ -236,6 +260,8 @@ async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<Mut
     if (await inClosedPay(tx, ctx, m.entity, payload)) {
       return rejected(m, 'locked', 'paie clôturée');
     }
+    const refusal = await config.check?.(checkArgs(tx, ctx, 'create', null, payload));
+    if (refusal) return rejected(m, refusal.code, refusal.message);
 
     const data = toDbData(
       m.entity,
@@ -303,6 +329,8 @@ async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<Mut
 
     const brokenRef = await findBrokenReference(tx, ctx, config.references, patch, row.projectId);
     if (brokenRef) return rejected(m, 'invalid_reference', brokenRef);
+    const refusal = await config.check?.(checkArgs(tx, ctx, 'update', row, patch));
+    if (refusal) return rejected(m, refusal.code, refusal.message);
     const changes = toDbData(
       m.entity,
       await resolveSoftReferences(tx, ctx, config.softReferences, patch),
@@ -333,6 +361,8 @@ async function applyMutation(tx: Tx, ctx: SyncContext, m: Mutation): Promise<Mut
 
   const locked = config.isLocked?.(row) ?? false;
   if (locked && !canOverrideLock(ctx.role)) return rejected(m, 'locked');
+  const refusal = await config.check?.(checkArgs(tx, ctx, 'delete', row, {}));
+  if (refusal) return rejected(m, refusal.code, refusal.message);
 
   const now = new Date();
   const deleted = await repo.update({

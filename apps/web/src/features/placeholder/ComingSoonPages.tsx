@@ -1,22 +1,9 @@
 import { canSeeAmounts } from '@chantier/shared';
-import { ChevronRight, HandCoins, Lock, Package, Wallet } from 'lucide-react';
+import { ChevronRight, HandCoins, Lock, Wallet } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Card, EmptyState, PageTitle } from '../../components/ui';
 import { useSession } from '../../sync/hooks';
-
-/** Onglet Stock : module de la Phase 3. */
-export function StockPage() {
-  const { t } = useTranslation();
-  return (
-    <>
-      <PageTitle>{t('stock.title')}</PageTitle>
-      <EmptyState icon={Package} title={t('stock.emptyTitle')}>
-        {t('stock.emptyBody')}
-      </EmptyState>
-    </>
-  );
-}
 
 /**
  * Onglet Finances : la paie des ouvriers (étape 2), puis les modules des Phases 4 et 5.

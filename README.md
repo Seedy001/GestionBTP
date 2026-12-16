@@ -5,17 +5,18 @@ se synchronise au retour du réseau. Elle gère le chantier (pointage, avancemen
 matériaux) ; la paie déclarable, la comptabilité et les paiements restent au comptable ou aux
 RH, qui reçoivent les heures validées et l'état de paie brut.
 
-**État : étape 5.** Authentification, rôles, synchronisation hors ligne, PWA installable,
+**État : étape 6.** Authentification, rôles, synchronisation hors ligne, PWA installable,
 pointage complet (demi-journée, retard, heures sup et de nuit, rattrapage), validation, écrans
 des chantiers, ouvriers et comptes, état de paie brut, mot de passe oublié, fiche de pointage
 et état de paie en PDF et Excel, données personnelles, mise en service (déploiement,
-sauvegardes, supervision), journal du chantier en PDF, photos, réserves et planning par lot. Voir
+sauvegardes, supervision), journal du chantier en PDF, photos, réserves, planning par lot, stock des matériaux,
+livraisons et demandes de matériaux (quantités seulement). Voir
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md)
 (les taux de paie y sont **à valider**).
 
 **Suite :** l'ordre des étapes de travail et leurs tickets sont dans
-[docs/ROADMAP.md](docs/ROADMAP.md). Prochaine étape : matériaux du chantier, stock et
-livraisons (#4).
+[docs/ROADMAP.md](docs/ROADMAP.md). Prochaine étape : avancement par lot et page de
+lecture pour le client (#5).
 
 ## Démarrer en moins de 10 minutes
 

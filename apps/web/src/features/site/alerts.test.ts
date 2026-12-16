@@ -1,4 +1,11 @@
-import type { LotRow, ProgressEntryRow, PunchItemRow } from '@chantier/shared';
+import type {
+  LotRow,
+  MaterialRequestRow,
+  MaterialRow,
+  ProgressEntryRow,
+  PunchItemRow,
+  StockMovementRow,
+} from '@chantier/shared';
 import { describe, expect, it } from 'vitest';
 import { siteAlerts } from './alerts';
 
@@ -83,5 +90,57 @@ describe('siteAlerts', () => {
       threshold: 10,
     });
     expect(alerts).toEqual([]);
+  });
+
+  it('signale le stock négatif, le stock bas et, pour le bureau, les demandes en attente', () => {
+    const material = (id: string, alertThreshold: number | null): MaterialRow => ({
+      ...meta,
+      id,
+      name: `Matériau ${id}`,
+      unit: 'sac',
+      alertThreshold,
+    });
+    const move = (
+      id: string,
+      materialId: string,
+      type: StockMovementRow['type'],
+      quantity: number,
+    ): StockMovementRow => ({
+      ...meta,
+      id,
+      projectId: 'p',
+      materialId,
+      type,
+      quantity,
+      date: '2026-12-10',
+    });
+    const request = (id: string, status: MaterialRequestRow['status']): MaterialRequestRow => ({
+      ...meta,
+      id,
+      projectId: 'p',
+      items: [{ materialId: 'ok', quantity: 10 }],
+      status,
+    });
+    const stock = {
+      materials: [material('neg', null), material('low', 20), material('ok', 5)],
+      movements: [
+        move('1', 'neg', 'sortie', 3),
+        move('2', 'low', 'entree', 30),
+        move('3', 'low', 'sortie', 15),
+        move('4', 'ok', 'entree', 50),
+      ],
+      requests: [request('r1', 'demandee'), request('r2', 'validee')],
+      office: true,
+    };
+    const input = { lots: [], entries: [], punchItems: [], today, threshold: 10 };
+    expect(siteAlerts({ ...input, stock }).map((a) => `${a.kind}:${a.id}`)).toEqual([
+      'stockNegative:neg',
+      'requestPending:r1',
+      'stockLow:low',
+    ]);
+    // Le chef de chantier ne décide pas : pas d'alerte sur les demandes en attente.
+    expect(siteAlerts({ ...input, stock: { ...stock, office: false } }).map((a) => a.kind)).toEqual(
+      ['stockNegative', 'stockLow'],
+    );
   });
 });
