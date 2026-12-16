@@ -103,21 +103,28 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
       - run: pnpm db:seed
-      - name: Sauvegarde puis test de restauration (scripts de deploy/backup)
-        env:
-          PGHOST: localhost
-          PGUSER: chantier
-          PGPASSWORD: chantier
-          PGDATABASE: chantierfacile
-          BACKUP_DIR: ${{ runner.temp }}/sauvegardes
+      # Les scripts tournent dans l'image de sauvegarde elle-même : mêmes outils PostgreSQL 16
+      # qu'en production (le client du runner, plus récent, écrit des réglages que la base 16
+      # ne connaît pas).
+      - name: Image de sauvegarde
+        run: docker build -q -t chantierfacile-backup:ci deploy/backup
+      - name: Sauvegarde puis test de restauration (image de sauvegarde)
         run: |
-          sh deploy/backup/backup.sh ci
-          sh deploy/backup/restore-test.sh | tee restauration.log
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/sauvegardes"
+          lancer() {
+            docker run --rm --network host \
+              -e PGHOST=localhost -e PGUSER=chantier -e PGPASSWORD=chantier \
+              -e PGDATABASE=chantierfacile \
+              -v "$RUNNER_TEMP/sauvegardes:/backups" \
+              --entrypoint "$1" chantierfacile-backup:ci "${@:2}"
+          }
+          lancer backup.sh ci
+          lancer restore-test.sh | tee restauration.log
           # La démo contient des ouvriers et des pointages : ils doivent revenir.
           grep -Eq '[1-9][0-9]* ouvrier' restauration.log
           grep -Eq '[1-9][0-9]* pointage' restauration.log
-      - name: Les images de production se construisent
+      - name: Les images de l'API et de l'application se construisent
         run: |
           docker build -q -f apps/api/Dockerfile -t chantierfacile-api:ci .
           docker build -q -f apps/web/Dockerfile -t chantierfacile-web:ci .
-          docker build -q -t chantierfacile-backup:ci deploy/backup
