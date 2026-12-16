@@ -1,5 +1,6 @@
 import {
   CreateBucketCommand,
+  GetBucketVersioningCommand,
   GetObjectCommand,
   HeadBucketCommand,
   PutBucketVersioningCommand,
@@ -79,12 +80,21 @@ export class S3PhotoStorage implements PhotoStorage {
       await this.client.send(new CreateBucketCommand({ Bucket: this.settings.bucket }));
       result = 'created';
     }
-    await this.client.send(
-      new PutBucketVersioningCommand({
-        Bucket: this.settings.bucket,
-        VersioningConfiguration: { Status: 'Enabled' },
-      }),
-    );
+    try {
+      await this.client.send(
+        new PutBucketVersioningCommand({
+          Bucket: this.settings.bucket,
+          VersioningConfiguration: { Status: 'Enabled' },
+        }),
+      );
+    } catch (error) {
+      // Certaines clés n'ont pas le droit de régler le compartiment : on accepte si le
+      // versionnage a déjà été activé dans la console de l'hébergeur.
+      const current = await this.client
+        .send(new GetBucketVersioningCommand({ Bucket: this.settings.bucket }))
+        .catch(() => null);
+      if (current?.Status !== 'Enabled') throw error;
+    }
     return result;
   }
 }

@@ -295,3 +295,45 @@ describe('fichiers des photos', () => {
     }
   });
 });
+
+describe('journal de chantier en PDF', () => {
+  const pdf = (account: Account, projectId: string) =>
+    http(ctx)
+      .get('/exports/daily-report')
+      .query({ projectId, date: '2026-12-16' })
+      .set('Authorization', `Bearer ${account.token}`)
+      .buffer(true)
+      .parse((response, callback) => {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.on('end', () => callback(null, Buffer.concat(chunks)));
+      });
+
+  it('reprend le journal, le pointage et les photos du jour ; chef de chantier : ses chantiers', async () => {
+    const photoId = uuidv7();
+    await push(ctx, foreman, [
+      mutation('dailyReport', 'create', uuidv7(), report({ incidents: 'Pluie à 15 h' })),
+      mutation('attendance', 'create', uuidv7(), {
+        projectId: mine.projectId,
+        workerId: mine.workerId,
+        date: '2026-12-16',
+        status: 'present',
+      }),
+      mutation('photo', 'create', photoId, photo()),
+    ]);
+    await http(ctx)
+      .put(`/photos/${photoId}/file`)
+      .set('Authorization', `Bearer ${foreman.token}`)
+      .set('Content-Type', 'image/jpeg')
+      .send(JPEG)
+      .expect(204);
+
+    const res = await pdf(foreman, mine.projectId).expect(200);
+    expect(res.headers['content-type']).toBe('application/pdf');
+    expect((res.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+    expect(res.headers['content-disposition']).toContain('journal-villa-almadies-2026-12-16.pdf');
+
+    await pdf(foreman, other.projectId).expect(404);
+    await pdf(owner, other.projectId).expect(200); // jour sans journal : pointage seul
+  });
+});

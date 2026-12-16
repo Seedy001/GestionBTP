@@ -124,6 +124,18 @@ jobs:
           # La démo contient des ouvriers et des pointages : ils doivent revenir.
           grep -Eq '[1-9][0-9]* ouvrier' restauration.log
           grep -Eq '[1-9][0-9]* pointage' restauration.log
+      - name: Stockage des photos sur un vrai MinIO (compartiment, versionnage, lecture)
+        env:
+          S3_TEST_ENDPOINT: http://localhost:9000
+        run: |
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin \
+            minio/minio server /data
+          for i in $(seq 1 30); do
+            curl -fs http://localhost:9000/minio/health/live && break
+            sleep 1
+          done
+          pnpm --filter @chantier/api exec vitest run test/photo-storage-s3.test.ts
       - name: Les images de l'API et de l'application se construisent
         run: |
           docker build -q -f apps/api/Dockerfile -t chantierfacile-api:ci .

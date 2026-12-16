@@ -100,6 +100,26 @@ export function renderPdf(doc: TableDocument): Promise<Buffer> {
   for (const line of doc.subtitle) pdf.text(text(line), MARGIN, pdf.y, { width: pageWidth });
   y = pdf.y + 10;
 
+  // --- Paragraphes (journal de chantier) -------------------------------------------------------
+  const ensureRoom = (height: number) => {
+    if (y + height > bottom()) {
+      pdf.addPage();
+      y = MARGIN;
+    }
+  };
+  for (const section of doc.sections ?? []) {
+    const body = text(section.text || '—');
+    ensureRoom(14 + pdf.font(FONT).fontSize(9.5).heightOfString(body, { width: pageWidth }));
+    pdf.font(BOLD).fontSize(10.5).text(text(section.title), MARGIN, y, { width: pageWidth });
+    pdf.font(FONT).fontSize(9.5).text(body, MARGIN, pdf.y + 2, { width: pageWidth });
+    y = pdf.y + 8;
+  }
+  if (doc.tableTitle) {
+    ensureRoom(40);
+    pdf.font(BOLD).fontSize(10.5).text(text(doc.tableTitle), MARGIN, y, { width: pageWidth });
+    y = pdf.y + 4;
+  }
+
   // --- Tableau --------------------------------------------------------------------------------
   const totalWidth = doc.columns.reduce((sum, c) => sum + c.width, 0);
   const widths = doc.columns.map((c) => (c.width / totalWidth) * pageWidth);
@@ -172,6 +192,41 @@ export function renderPdf(doc: TableDocument): Promise<Buffer> {
     pdf.text(text(note), MARGIN, y, { width: pageWidth });
     y = pdf.y + 2;
   }
+  // --- Photos en vignettes, trois par ligne --------------------------------------------------------
+  if (doc.images && doc.images.length > 0) {
+    const perRow = 3;
+    const gap = 10;
+    const cell = (pageWidth - gap * (perRow - 1)) / perRow;
+    const imageHeight = cell * 0.75;
+    y += 8;
+    ensureRoom(16 + imageHeight + 24);
+    pdf.font(BOLD).fontSize(10.5).text('Photos', MARGIN, y, { width: pageWidth });
+    y = pdf.y + 4;
+    doc.images.forEach((image, index) => {
+      const column = index % perRow;
+      if (column === 0 && index > 0) y += imageHeight + 24;
+      if (column === 0) ensureRoom(imageHeight + 24);
+      const x = MARGIN + column * (cell + gap);
+      try {
+        pdf.image(image.data, x, y, { fit: [cell, imageHeight], align: 'center', valign: 'center' });
+      } catch {
+        // Fichier illisible : un cadre vide plutôt qu'un export en échec.
+        pdf.rect(x, y, cell, imageHeight).lineWidth(0.5).strokeColor('#999999').stroke();
+      }
+      pdf
+        .font(FONT)
+        .fontSize(7.5)
+        .fillColor('#333333')
+        .text(text(image.caption), x, y + imageHeight + 3, {
+          width: cell,
+          height: 18,
+          ellipsis: true,
+        });
+      pdf.fillColor('black');
+    });
+    y += imageHeight + 28;
+  }
+
   if (doc.signatures && doc.signatures.length > 0) {
     if (y + 70 > bottom()) {
       pdf.addPage();

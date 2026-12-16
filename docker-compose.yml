@@ -18,7 +18,7 @@ services:
       timeout: 3s
       retries: 10
 
-  # Stockage des photos compatible S3 (utilisé à partir de la Phase 2).
+  # Stockage des photos compatible S3 (étape 5). Préparer : pnpm --filter @chantier/api photos:setup
   minio:
     image: minio/minio:latest
     command: server /data --console-address ":9001"

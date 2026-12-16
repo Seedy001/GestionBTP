@@ -138,18 +138,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(attendanceRoutes, { prefix: '/attendance' });
   await app.register(companyRoutes, { prefix: '/company' });
   await app.register(payrollRoutes, { prefix: '/payroll' });
-  await app.register(exportRoutes, { prefix: '/exports' });
-  await app.register(privacyRoutes, { prefix: '/privacy' });
   const s3 = s3SettingsFromEnv(env);
-  await app.register(photoRoutes, {
-    prefix: '/photos',
-    storage:
-      options.photoStorage !== undefined
-        ? options.photoStorage
-        : s3
-          ? new S3PhotoStorage(s3)
-          : null,
-  });
+  const photoStorage =
+    options.photoStorage !== undefined ? options.photoStorage : s3 ? new S3PhotoStorage(s3) : null;
+  await app.register(exportRoutes, { prefix: '/exports', storage: photoStorage });
+  await app.register(privacyRoutes, { prefix: '/privacy' });
+  await app.register(photoRoutes, { prefix: '/photos', storage: photoStorage });
   await app.register(operationsRoutes);
 
   return app;
