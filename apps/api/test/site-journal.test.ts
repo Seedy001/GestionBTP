@@ -206,9 +206,7 @@ describe('planning par lot', () => {
       }),
     ]);
     const { changes } = await pullAll(ctx, foreman);
-    expect(changes.filter((c) => c.entity === 'photo' || c.entity === 'progressEntry')).toEqual(
-      [],
-    );
+    expect(changes.filter((c) => c.entity === 'photo' || c.entity === 'progressEntry')).toEqual([]);
   });
 });
 
@@ -259,7 +257,9 @@ describe('fichiers des photos', () => {
 
   it('un chef de chantier ne voit pas les photos d’un autre chantier', async () => {
     const id = uuidv7();
-    await push(ctx, owner, [mutation('photo', 'create', id, photo({ projectId: other.projectId }))]);
+    await push(ctx, owner, [
+      mutation('photo', 'create', id, photo({ projectId: other.projectId })),
+    ]);
     await upload(owner, id).expect(204);
     await http(ctx)
       .get(`/photos/${id}/file`)

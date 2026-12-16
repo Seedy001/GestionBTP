@@ -39,7 +39,8 @@ export async function createTestApp(
     loginRateLimit: options.loginRateLimit ?? 100_000,
     otpSender: options.otpSender,
     errorReporter: options.errorReporter,
-    photoStorage: options.photoStorage !== undefined ? options.photoStorage : new MemoryPhotoStorage(),
+    photoStorage:
+      options.photoStorage !== undefined ? options.photoStorage : new MemoryPhotoStorage(),
   });
   await app.ready();
   return { app, prisma, env };

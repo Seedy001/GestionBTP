@@ -91,10 +91,12 @@ export async function photoRoutes(
 
     const object = await storage.get(photo.storageKey);
     if (!object) throw notFound('not_uploaded');
-    return reply
-      .header('Content-Type', object.contentType)
-      // Une photo ne change jamais : le navigateur peut la garder, mais jamais un cache partagé.
-      .header('Cache-Control', 'private, max-age=31536000, immutable')
-      .send(object.data);
+    return (
+      reply
+        .header('Content-Type', object.contentType)
+        // Une photo ne change jamais : le navigateur peut la garder, mais jamais un cache partagé.
+        .header('Cache-Control', 'private, max-age=31536000, immutable')
+        .send(object.data)
+    );
   });
 }

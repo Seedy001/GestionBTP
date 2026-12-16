@@ -335,7 +335,11 @@ describe('périmètre du compte', () => {
 
 describe('photos', () => {
   const jpeg = () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).buffer;
-  const photo = () => ({ projectId, caption: 'Coffrage poteau P3', takenAt: '2026-12-16T09:30:00.000Z' });
+  const photo = () => ({
+    projectId,
+    caption: 'Coffrage poteau P3',
+    takenAt: '2026-12-16T09:30:00.000Z',
+  });
 
   it('la fiche part d’abord, le fichier ensuite ; rien ne se perd sans réseau', async () => {
     const id = await client.addPhoto(photo(), { data: jpeg(), type: 'image/jpeg' });

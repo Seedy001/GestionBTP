@@ -143,7 +143,8 @@ export class SyncClient {
     if (current === userId) return 'same';
     if (current) {
       const pending =
-        (await this.db.outbox.count()) + (await this.db.photoFile.where('uploaded').equals(0).count());
+        (await this.db.outbox.count()) +
+        (await this.db.photoFile.where('uploaded').equals(0).count());
       if (pending > 0) throw new PendingDataError(pending);
     }
     await this.db.transaction('rw', this.db.tables, async () => {

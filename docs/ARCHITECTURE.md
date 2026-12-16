@@ -15,7 +15,7 @@ Téléphone (PWA React)                                Serveur
 │   │            ├ données     │   GET  /sync/pull  │        │                 │
 │   │            └ outbox      │ ◄───────────────── │        ▼                 │
 │   ▼                          │                    │ PostgreSQL 16 (Prisma)   │
-│ Service worker (interface    │                    │ S3 / MinIO (Phase 2)     │
+│ Service worker (interface    │                    │ S3 / MinIO (photos)      │
 │ en cache, ouverture offline) │                    └──────────────────────────┘
 └──────────────────────────────┘
 ```
@@ -97,6 +97,17 @@ le nouveau curseur sont enregistrés dans la même transaction.
 - Changement de compte : refusé tant que la file n'est pas vide.
 - Export JSON de la file depuis « Plus » pour le support.
 
+### Photos
+
+Une photo a deux parties. Sa **fiche** (chantier, lot, journal ou réserve, légende, heure de
+prise de vue) est une ligne synchronisée comme les autres. Son **fichier** est écrit sur le
+téléphone dans la même transaction (table `photoFile`), puis envoyé à part par
+`PUT /photos/:id/file`, seulement après que le serveur a accepté la fiche : le serveur stocke
+le fichier (`<entreprise>/<chantier>/<photo>.jpg`) et passe la fiche à « envoyée ». Les autres
+téléphones téléchargent le fichier à l'affichage (`GET /photos/:id/file`) et le gardent en
+cache. Les rattachements d'une photo sont des références souples : ils suivent la ligne
+conservée quand un journal ou une réserve a été fusionné.
+
 ## Sécurité
 
 - **Mots de passe** : argon2id. Réponse identique pour un numéro inconnu et un mauvais mot de passe.
@@ -121,7 +132,8 @@ le nouveau curseur sont enregistrés dans la même transaction.
 
 ## Sauvegardes (à mettre en place avant la production)
 
-PostgreSQL contient toutes les données métier ; le stockage S3 contiendra les photos.
+PostgreSQL contient toutes les données métier ; le stockage S3 contient les fichiers des photos
+(versionné, voir EXPLOITATION.md).
 
 - Base : sauvegarde quotidienne (`pg_dump -Fc`) conservée 30 jours hors du serveur, plus
   archivage continu des journaux (WAL) si l'hébergeur le propose. Tester une restauration

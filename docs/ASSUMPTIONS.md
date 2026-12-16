@@ -224,15 +224,47 @@ Mode d'emploi complet : [EXPLOITATION.md](EXPLOITATION.md).
     travaux, sur 7, 30 ou 90 jours, à partir des refus déjà enregistrés par la
     synchronisation (aucune nouvelle table).
 
+## Choix de l'étape 5 (journal, photos, réserves, planning) — DÉCISION
+
+55. **Deux journaux du même jour** (deux téléphones hors ligne) : rien n'est perdu. Les textes
+    sont mis bout à bout (séparés par « — »), l'effectif garde le plus grand nombre, la météo
+    est celle de la dernière saisie. Le chef de chantier relit et corrige le texte fusionné.
+56. **Avancement d'un lot** : un relevé par lot et par jour, en pourcentage **cumulé**. Deux
+    relevés du même jour gardent le plus grand. L'avancement attendu suppose un lot qui avance
+    régulièrement entre ses dates prévues ; le lot est « en retard » si l'écart atteint le
+    seuil d'alerte de l'entreprise (10 points par défaut, réglage déjà existant) ou si la fin
+    prévue est passée. Les dates prévues se posent au bureau (patron, conducteur de travaux) ;
+    le chef de chantier relève l'avancement. Aucun montant n'est affiché.
+57. **Photos** : réduites sur le téléphone à 1600 px de côté, en JPEG (200 à 400 Ko). La fiche
+    part avec la synchronisation, le fichier ensuite (`PUT /photos/:id/file`, 8 Mo au plus,
+    JPEG seulement). Les 150 dernières photos venues d'autres téléphones restent en cache ;
+    celles prises sur le téléphone y restent jusqu'à leur envoi. Les rattachements d'une photo
+    (journal, réserve) suivent la ligne conservée après une fusion (hypothèse n° 22).
+58. **Stockage des photos** : compatible S3 (stockage objet de l'hébergeur, ou MinIO sur le
+    même serveur), avec **versionnage** pour qu'une photo écrasée ou effacée se récupère. Sans
+    stockage configuré, l'API refuse l'envoi des fichiers (`503`) et les photos attendent sur
+    les téléphones ; la production exige le stockage.
+59. **Journal en PDF** : journal, pointage du jour et 12 photos au plus (celles du journal et
+    celles prises ce jour-là), cadres de signature du chef de chantier et du conducteur de
+    travaux. Il ne contient que ce qui est arrivé au serveur.
+60. **Réserves** : levée avec ou sans photo « après » ; l'heure de levée est posée par le
+    serveur. Une réserve levée peut être rouverte.
+61. **Notifications des échéances** : pas encore d'envoi par SMS, WhatsApp ou notification du
+    téléphone (aucun fournisseur choisi). Les lots en retard, les réserves en retard et les
+    échéances des 3 prochains jours s'affichent sur l'écran « Aujourd'hui ».
+62. **Heure de Dakar = UTC** : le jour d'une photo est celui de son heure de prise de vue en
+    UTC, qui est l'heure de Dakar.
+
 ## Limites connues de la Phase 0
 
-- Seules 6 entités sont synchronisées (chantiers, lots, affectations d'utilisateurs et
-  d'ouvriers, ouvriers, pointages). Le schéma contient toutes les tables ; chaque phase
-  branchera les siennes.
+- 10 entités sont synchronisées (chantiers, lots, affectations d'utilisateurs et d'ouvriers,
+  ouvriers, pointages, journaux, photos, réserves, relevés d'avancement). Le schéma contient
+  toutes les tables ; chaque étape branchera les siennes.
 - Une modification refusée par le serveur reste affichée localement, signalée dans « Plus »,
   jusqu'à ce que l'utilisateur la renvoie ou l'annule (retour à la version serveur, étape 1).
 - La validation des pointages se fait depuis « Aujourd'hui » → « Valider les pointages ». Un
   pointage « à vérifier » d'un jour passé se corrige dans l'écran de pointage (choix du jour).
 - Les données de démo ne couvrent pas encore les livraisons (étape 6).
-- Le JavaScript initial pèse environ 247 Ko gzip pour un budget de 300 Ko. Les écrans de
-  gestion (chantiers, ouvriers, comptes, paie, réglages) sont chargés à la demande.
+- Le JavaScript initial pèse environ 254 Ko gzip pour un budget de 300 Ko. Les écrans de
+  gestion (chantiers, ouvriers, comptes, paie, réglages) et ceux du chantier (journal, photos, réserves,
+  planning) sont chargés à la demande, et gardés sur le téléphone pour le hors ligne.

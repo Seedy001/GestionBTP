@@ -104,7 +104,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
       );
     }
     if (INSECURE_S3_SECRETS.includes(env.S3_SECRET_KEY)) {
-      throw new Error('Secret d’exemple détecté : définir S3_SECRET_KEY avant la mise en production.');
+      throw new Error(
+        'Secret d’exemple détecté : définir S3_SECRET_KEY avant la mise en production.',
+      );
     }
   }
   return env;

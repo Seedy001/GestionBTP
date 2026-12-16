@@ -111,7 +111,10 @@ export function renderPdf(doc: TableDocument): Promise<Buffer> {
     const body = text(section.text || '—');
     ensureRoom(14 + pdf.font(FONT).fontSize(9.5).heightOfString(body, { width: pageWidth }));
     pdf.font(BOLD).fontSize(10.5).text(text(section.title), MARGIN, y, { width: pageWidth });
-    pdf.font(FONT).fontSize(9.5).text(body, MARGIN, pdf.y + 2, { width: pageWidth });
+    pdf
+      .font(FONT)
+      .fontSize(9.5)
+      .text(body, MARGIN, pdf.y + 2, { width: pageWidth });
     y = pdf.y + 8;
   }
   if (doc.tableTitle) {
@@ -208,7 +211,11 @@ export function renderPdf(doc: TableDocument): Promise<Buffer> {
       if (column === 0) ensureRoom(imageHeight + 24);
       const x = MARGIN + column * (cell + gap);
       try {
-        pdf.image(image.data, x, y, { fit: [cell, imageHeight], align: 'center', valign: 'center' });
+        pdf.image(image.data, x, y, {
+          fit: [cell, imageHeight],
+          align: 'center',
+          valign: 'center',
+        });
       } catch {
         // Fichier illisible : un cadre vide plutôt qu'un export en échec.
         pdf.rect(x, y, cell, imageHeight).lineWidth(0.5).strokeColor('#999999').stroke();

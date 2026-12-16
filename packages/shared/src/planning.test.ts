@@ -73,9 +73,9 @@ describe('lotSchedule', () => {
 
   it('distingue lot à venir, fini et sans planning', () => {
     expect(lotSchedule(lot, [], '2026-11-20', 10).state).toBe('upcoming');
-    expect(lotSchedule(lot, [{ date: '2026-12-09', percent: 100 }], '2026-12-20', 10)).toMatchObject(
-      { state: 'done', daysLate: 0 },
-    );
+    expect(
+      lotSchedule(lot, [{ date: '2026-12-09', percent: 100 }], '2026-12-20', 10),
+    ).toMatchObject({ state: 'done', daysLate: 0 });
     expect(lotSchedule({}, [{ date: '2026-12-09', percent: 40 }], '2026-12-20', 10)).toMatchObject({
       state: 'unplanned',
       gap: null,
@@ -88,7 +88,9 @@ describe('échéances', () => {
     expect(isPunchItemOverdue({ status: 'ouverte', dueDate: '2026-12-01' }, '2026-12-02')).toBe(
       true,
     );
-    expect(isPunchItemOverdue({ status: 'levee', dueDate: '2026-12-01' }, '2026-12-02')).toBe(false);
+    expect(isPunchItemOverdue({ status: 'levee', dueDate: '2026-12-01' }, '2026-12-02')).toBe(
+      false,
+    );
     expect(isPunchItemOverdue({ status: 'ouverte', dueDate: '2026-12-02' }, '2026-12-02')).toBe(
       false,
     );

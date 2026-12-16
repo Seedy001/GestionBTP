@@ -288,7 +288,12 @@ export interface DailyReportInput {
     observations: string | null;
   } | null;
   /** Pointages du jour, avec le nom de l'ouvrier. */
-  attendances: { name: string; trade: string | null; status: AttendanceStatus; lateMinutes: number }[];
+  attendances: {
+    name: string;
+    trade: string | null;
+    status: AttendanceStatus;
+    lateMinutes: number;
+  }[];
   /** Réserves ouvertes du chantier. */
   openPunchItems: number;
   photos: { data: Buffer; caption: string }[];

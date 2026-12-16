@@ -41,6 +41,30 @@ class HttpTransport implements SyncTransport {
     const body = await this.call('/sync/fetch', { method: 'POST', body: JSON.stringify(request) });
     return fetchRowsResponseSchema.parse(body);
   }
+
+  /** Envoi du fichier d'une photo (la fiche est déjà sur le serveur). */
+  async uploadPhoto(id: string, data: ArrayBuffer, type: string): Promise<void> {
+    const response = await session.fetch(
+      `/photos/${id}/file`,
+      { method: 'PUT', body: data, headers: { 'Content-Type': type } },
+      await this.deviceId(),
+    );
+    if (response.status === 403) throw new TransportError('auth', 'accès refusé');
+    if (!response.ok) throw new TransportError('server', `HTTP ${response.status}`);
+  }
+
+  async downloadPhoto(id: string): Promise<{ data: ArrayBuffer; type: string }> {
+    const response = await session.fetch(
+      `/photos/${id}/file`,
+      { method: 'GET' },
+      await this.deviceId(),
+    );
+    if (!response.ok) throw new TransportError('server', `HTTP ${response.status}`);
+    return {
+      data: await response.arrayBuffer(),
+      type: response.headers.get('Content-Type') ?? 'image/jpeg',
+    };
+  }
 }
 
 export const syncClient: SyncClient = new SyncClient(
