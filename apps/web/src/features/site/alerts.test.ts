@@ -79,6 +79,23 @@ describe('siteAlerts', () => {
     ]);
   });
 
+  it('lot suivi en quantités : le retard se lit sur la quantité faite', () => {
+    const tracked = {
+      ...lot('q', '2026-12-01', '2026-12-31'),
+      unit: 'm2' as const,
+      plannedQuantity: 200,
+    };
+    const alerts = siteAlerts({
+      lots: [tracked],
+      // 90 % saisi par erreur, mais 20 m² sur 200 faits : 10 %, en retard.
+      entries: [{ ...entry('q', '2026-12-15', 90), quantity: 20 }],
+      punchItems: [],
+      today,
+      threshold: 10,
+    });
+    expect(alerts.map((a) => `${a.kind}:${a.id}`)).toEqual(['lotLate:q']);
+  });
+
   it('ignore ce qui est supprimé', () => {
     const alerts = siteAlerts({
       lots: [{ ...lot('a', '2026-12-01', '2026-12-05'), deletedAt: '2026-12-02T00:00:00.000Z' }],

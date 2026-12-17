@@ -1,12 +1,13 @@
-import { type PhotoRow, formatDate } from '@chantier/shared';
+import { type PhotoRow, canManageClientView, formatDate } from '@chantier/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Camera } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, SelectField, TextField } from '../../components/form';
-import { EmptyState, PageTitle } from '../../components/ui';
+import { Button, EmptyState, PageTitle } from '../../components/ui';
 import { useActiveProject } from '../../lib/activeProject';
 import type { PreparedPhoto } from '../../lib/photos';
+import { useSession } from '../../sync/hooks';
 import { db, syncClient } from '../../sync/runtime';
 import { dayOf, useCanWrite } from './access';
 import { PhotoCaptureButton, PhotoThumb, PhotoViewer } from './photoParts';
@@ -22,10 +23,13 @@ export function PhotosPage() {
   const { t } = useTranslation();
   const { projects, active } = useActiveProject();
   const canWrite = useCanWrite('photo');
+  const { user } = useSession();
+  // Le bureau choisit les photos montrées au client (page de lecture, PDF d'avancement).
+  const office = user ? canManageClientView(user.role) : false;
   const projectId = active?.id;
   const [caption, setCaption] = useState('');
   const [lotId, setLotId] = useState('');
-  const [viewing, setViewing] = useState<PhotoRow | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(null);
   const [added, setAdded] = useState(false);
 
   const data = useLiveQuery(async () => {
@@ -44,6 +48,7 @@ export function PhotosPage() {
       days.set(day, [...(days.get(day) ?? []), photo]);
     }
     return {
+      kept,
       days: [...days.entries()],
       total: kept.length,
       lots: lots
@@ -66,6 +71,9 @@ export function PhotosPage() {
       </>
     );
   }
+
+  // Toujours la version à jour (le bouton « Montrer au client » la change).
+  const viewing = viewingId ? (data.kept.find((p) => p.id === viewingId) ?? null) : null;
 
   const add = async (photo: PreparedPhoto) => {
     await syncClient.addPhoto(
@@ -132,7 +140,12 @@ export function PhotosPage() {
             <h2 className="mb-2 text-lg font-bold">{formatDate(day)}</h2>
             <div className="grid grid-cols-3 gap-2">
               {photos.map((photo) => (
-                <PhotoThumb key={photo.id} photo={photo} onOpen={() => setViewing(photo)} />
+                <PhotoThumb
+                  key={photo.id}
+                  photo={photo}
+                  shownToClient={!!photo.clientVisible}
+                  onOpen={() => setViewingId(photo.id)}
+                />
               ))}
             </div>
           </section>
@@ -142,7 +155,27 @@ export function PhotosPage() {
         <p className="mt-4 text-sm text-muted">{t('photos.more', { count: data.total - SHOWN })}</p>
       )}
 
-      {viewing && <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />}
+      {viewing && (
+        <PhotoViewer photo={viewing} onClose={() => setViewingId(null)}>
+          {office && (
+            <Button
+              variant="secondary"
+              className="mt-3"
+              aria-pressed={!!viewing.clientVisible}
+              onClick={() =>
+                void syncClient.update('photo', viewing.id, {
+                  clientVisible: !viewing.clientVisible,
+                })
+              }
+            >
+              {viewing.clientVisible ? t('photos.hideFromClient') : t('photos.showToClient')}
+            </Button>
+          )}
+          {viewing.clientVisible && (
+            <p className="mt-2 text-base text-white">{t('photos.shownToClient')}</p>
+          )}
+        </PhotoViewer>
+      )}
     </>
   );
 }

@@ -133,6 +133,13 @@ de matériaux du chef de chantier avec validation ou refus du bureau et passage 
 - Retiré : bordereau de prix, situations chiffrées, avenants, factures, avoirs, facturation
   électronique, paiements des clients.
 
+**Fait (décembre 2026) :** unité et quantité prévue par lot, quantité faite relevée hors ligne
+par le chef de chantier, avancement et alerte de retard calculés sur les quantités, validation
+des relevés par le bureau (« à vérifier » d'abord confirmé), photos choisies pour le client,
+PDF de l'avancement, page de lecture du client par lien retirable, sans compte et sans montant
+(hypothèses n° 71 à 79). **À confirmer :** montrer ou non le retard au client, durée de vie
+des liens.
+
 ## Étape 8 · Retirée (#9 fermé)
 
 Décision de Metsan, 15 décembre 2026 : ChantierFacile se concentre sur le chantier. Les

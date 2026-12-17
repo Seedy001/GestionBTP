@@ -1,6 +1,7 @@
 import {
   type Role,
   ENTITY_DEFINITIONS,
+  canManageClientView,
   canManageUsers,
   canValidateAttendance,
   formatDate,
@@ -16,6 +17,7 @@ import {
   ChevronRight,
   Download,
   HardDrive,
+  Link2,
   LogOut,
   RefreshCw,
   RotateCcw,
@@ -266,6 +268,12 @@ const MANAGEMENT_LINKS: ManagementLink[] = [
     key: 'more.links.holidays',
     icon: CalendarDays,
     visible: canValidateAttendance,
+  },
+  {
+    to: '/suivi-client',
+    key: 'more.links.clientLinks',
+    icon: Link2,
+    visible: canManageClientView,
   },
   {
     to: '/saisies-refusees',

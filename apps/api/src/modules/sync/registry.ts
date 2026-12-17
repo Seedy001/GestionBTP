@@ -4,6 +4,7 @@ import {
   type Role,
   type SyncEntity,
   canDecideMaterialRequest,
+  canManageClientView,
   materialRequestTransitionError,
 } from '@chantier/shared';
 import type { Db } from '../../db';
@@ -155,6 +156,19 @@ async function materialRequestCheck(args: CheckArgs): Promise<CheckRefusal | nul
   return null;
 }
 
+/** Photo montrée au client : seul le bureau (patron, conducteur de travaux) la choisit. */
+async function photoCheck({ role, data }: CheckArgs): Promise<CheckRefusal | null> {
+  if ('clientVisible' in data && !canManageClientView(role)) {
+    return { code: 'forbidden', message: 'photos du client choisies par le bureau' };
+  }
+  return null;
+}
+
+/** Quantité d'un relevé, ou `null` (relevé en %). */
+function quantityOf(value: unknown): number | null {
+  return value === null || value === undefined ? null : Number(value);
+}
+
 /** Texte du journal : les deux saisies sont gardées, l'une sous l'autre. */
 function joinTexts(existing: unknown, incoming: unknown): string | null {
   const a = typeof existing === 'string' ? existing.trim() : '';
@@ -295,6 +309,7 @@ export const SERVER_ENTITIES: Record<SyncEntity, ServerEntityConfig> = {
     serverFields: ['uploadStatus'],
     references: { projectId: 'project', lotId: 'lot' },
     softReferences: { dailyReportId: 'dailyReport', punchItemId: 'punchItem' },
+    check: photoCheck,
   },
   punchItem: {
     model: 'punchItem',
@@ -314,23 +329,45 @@ export const SERVER_ENTITIES: Record<SyncEntity, ServerEntityConfig> = {
   progressEntry: {
     model: 'progressEntry',
     dateOnlyFields: ['date'],
+    // Étape 7 : « à vérifier » et validation par le bureau, jamais écrits par le téléphone.
+    serverFields: ['needsReview', 'validatedAt'],
     references: { projectId: 'project', lotId: 'lot' },
     // Un relevé par lot et par jour.
     naturalKey: ['lotId', 'date'],
-    /** Deux relevés du même lot le même jour : on garde le plus avancé (avancement cumulé). */
+    /**
+     * Deux relevés du même lot le même jour : on garde le plus avancé (avancement cumulé), en %
+     * comme en quantité. S'ils différaient, le relevé est « à vérifier » : le bureau le confirme
+     * avant de pouvoir le valider (même règle que les pointages, hypothèse n° 10).
+     */
     merge: (existing, incoming) => {
       const revived = existing.deletedAt !== null;
       const before = Number(existing.percent);
       const after = Number(incoming.percent);
+      const quantityBefore = quantityOf(existing.quantity);
+      const quantityAfter = quantityOf(incoming.quantity);
+      const differs =
+        !revived &&
+        (before !== after || (quantityAfter !== null && quantityBefore !== quantityAfter));
+      const quantity = revived
+        ? quantityAfter
+        : quantityAfter === null
+          ? quantityBefore
+          : quantityBefore === null
+            ? quantityAfter
+            : Math.max(quantityBefore, quantityAfter);
       return {
         data: {
           percent: revived ? after : Math.max(before, after),
+          quantity,
           note: joinTexts(revived ? null : existing.note, incoming.note),
           deletedAt: null,
+          needsReview: revived ? false : existing.needsReview === true || differs,
         },
-        needsReview: !revived && before !== after,
+        needsReview: differs,
       };
     },
+    // Un relevé validé par le bureau est verrouillé (le bureau le corrige, avec trace d'audit).
+    isLocked: (row) => row.validatedAt != null,
   },
   // Étape 6 : matériaux du chantier. Les colonnes de prix (prix indicatif, prix unitaire) ne
   // font partie d'aucun schéma : elles ne sont ni reçues ni envoyées.

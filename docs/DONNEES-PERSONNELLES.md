@@ -35,6 +35,12 @@ normale auprès de la CDP suffit si l'hébergement reste au Sénégal.
   informés.
 - **Photos (étape 5).** Une photo où l'on reconnaît un ouvrier est une donnée personnelle. Le
   recueil du consentement pour les photos de personnes sera traité avec les photos.
+- **Page du client (étape 7).** Le client qui ouvre le lien voit le nom de l'entreprise, le
+  chantier et son adresse, l'avancement validé et les photos que le bureau a choisies. Aucun
+  nom d'ouvrier, aucun montant, aucune note du chef de chantier. Avant de montrer une photo au
+  client, le bureau vérifie qu'on n'y reconnaît pas un ouvrier qui n'en a pas été informé.
+  Le serveur note seulement la date de la dernière visite de chaque lien (pas d'adresse IP
+  gardée par l'application), et ne garde du lien que son empreinte.
 
 ## Droit d'accès : export
 

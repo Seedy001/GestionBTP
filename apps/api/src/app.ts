@@ -7,6 +7,7 @@ import type { PrismaClient } from './db';
 import type { Env } from './env';
 import { AppError } from './lib/errors';
 import { type ErrorReporter, noopErrorReporter } from './lib/error-reporter';
+import { maskUrl } from './lib/log';
 import { ConsoleOtpSender, DisabledOtpSender, type OtpSender } from './lib/otp';
 import { type PhotoStorage, S3PhotoStorage, s3SettingsFromEnv } from './lib/photo-storage';
 import { attendanceRoutes } from './modules/attendance/routes';
@@ -15,6 +16,8 @@ import { companyRoutes } from './modules/company/routes';
 import { exportRoutes } from './modules/exports/routes';
 import { operationsRoutes } from './modules/operations/routes';
 import { payrollRoutes } from './modules/payroll/routes';
+import { clientLinkRoutes, publicClientRoutes } from './modules/client/routes';
+import { progressRoutes } from './modules/progress/routes';
 import { photoRoutes } from './modules/photos/routes';
 import { privacyRoutes } from './modules/privacy/routes';
 import { syncRoutes } from './modules/sync/routes';
@@ -59,6 +62,15 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
             // Jamais de donnée sensible dans les logs : les en-têtes d'authentification sont masqués
             // et Fastify ne journalise pas le corps des requêtes.
             redact: ['req.headers.authorization', 'req.headers.cookie'],
+            // Le jeton des liens du client (étape 7) est masqué dans l'adresse journalisée.
+            serializers: {
+              req: (request: { method: string; url: string; hostname?: string; ip?: string }) => ({
+                method: request.method,
+                url: maskUrl(request.url),
+                hostname: request.hostname,
+                remoteAddress: request.ip,
+              }),
+            },
             ...(env.NODE_ENV === 'development' ? { transport: { target: 'pino-pretty' } } : {}),
           },
     // Derrière un proxy (HTTPS terminé en amont) : nécessaire pour limiter par adresse IP réelle.
@@ -144,6 +156,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(exportRoutes, { prefix: '/exports', storage: photoStorage });
   await app.register(privacyRoutes, { prefix: '/privacy' });
   await app.register(photoRoutes, { prefix: '/photos', storage: photoStorage });
+  await app.register(progressRoutes, { prefix: '/progress' });
+  await app.register(clientLinkRoutes, { prefix: '/client-links' });
+  await app.register(publicClientRoutes, { prefix: '/public/client', storage: photoStorage });
   await app.register(operationsRoutes);
 
   return app;

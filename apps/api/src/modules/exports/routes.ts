@@ -1,4 +1,9 @@
-import { canSeeAmounts, isProjectScoped, payrollRangeSchema } from '@chantier/shared';
+import {
+  type ClientView,
+  canSeeAmounts,
+  isProjectScoped,
+  payrollRangeSchema,
+} from '@chantier/shared';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../../db';
@@ -7,7 +12,14 @@ import { getAuth } from '../../plugins/auth';
 import { loadPayPeriod } from '../payroll/routes';
 import { dateOnly, isoDay } from '../payroll/service';
 import type { PhotoStorage } from '../../lib/photo-storage';
-import { attendanceSheet, dailyReportDocument, payrollStatement } from './documents';
+import { buildProgressReport } from '../client/view';
+import {
+  type ProgressDocumentInput,
+  attendanceSheet,
+  dailyReportDocument,
+  payrollStatement,
+  progressDocument,
+} from './documents';
 import { renderPdf } from './pdf';
 import type { DocumentHeader, TableDocument } from './table';
 import { renderXlsx } from './xlsx';
@@ -17,16 +29,20 @@ const attendanceQuery = z.object({ format: formatSchema }).and(payrollRangeSchem
 const payrollParams = z.object({ id: z.uuid() });
 const payrollQuery = z.object({ format: formatSchema });
 const dailyReportQuery = z.object({ projectId: z.uuid(), date: z.iso.date() });
+const progressQuery = z.object({ projectId: z.uuid() });
 
 /** Photos reprises dans le journal PDF, au plus (le PDF doit rester léger à partager). */
 const DAILY_REPORT_MAX_PHOTOS = 12;
+
+/** Photos reprises dans le PDF d'avancement, au plus (les plus récentes choisies pour le client). */
+const PROGRESS_MAX_PHOTOS = 8;
 
 const CONTENT_TYPES = {
   pdf: 'application/pdf',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 } as const;
 
-async function companyHeader(db: Db, companyId: string): Promise<DocumentHeader> {
+export async function companyHeader(db: Db, companyId: string): Promise<DocumentHeader> {
   const company = await db.company.findUniqueOrThrow({ where: { id: companyId } });
   return {
     companyName: company.name,
@@ -53,6 +69,37 @@ async function send(reply: FastifyReply, doc: TableDocument, format: 'pdf' | 'xl
     .header('Content-Disposition', `attachment; filename="${doc.fileName}.${format}"`)
     .header('Cache-Control', 'no-store')
     .send(body);
+}
+
+/** Photos choisies pour le client, lues dans le stockage pour le PDF d'avancement. */
+export async function loadPdfPhotos(
+  db: Db,
+  storage: PhotoStorage | null,
+  view: ClientView,
+): Promise<{ data: Buffer; caption: string }[]> {
+  if (!storage) return [];
+  const chosen = view.photos.slice(0, PROGRESS_MAX_PHOTOS);
+  const rows = await db.photo.findMany({
+    where: { id: { in: chosen.map((p) => p.id) } },
+    select: { id: true, storageKey: true },
+  });
+  const keys = new Map(rows.map((row) => [row.id, row.storageKey]));
+  const images: { data: Buffer; caption: string }[] = [];
+  for (const photo of chosen) {
+    const key = keys.get(photo.id);
+    if (!key) continue;
+    const object = await storage.get(key);
+    if (object) {
+      const caption = [photo.lotName, photo.caption].filter(Boolean).join(' : ');
+      images.push({ data: object.data, caption });
+    }
+  }
+  return images;
+}
+
+/** PDF d'avancement (bureau ou client). */
+export function sendProgressPdf(reply: FastifyReply, input: ProgressDocumentInput) {
+  return send(reply, progressDocument(input), 'pdf');
 }
 
 /**
@@ -215,5 +262,25 @@ export async function exportRoutes(
       generatedAt: new Date(),
     });
     return send(reply, doc, 'pdf');
+  });
+
+  /**
+   * Avancement du chantier par lot (PDF à partager avec le client) : tous les rôles qui voient
+   * le chantier, le chef de chantier pour ses chantiers. Relevés validés seulement ; le nombre
+   * de relevés en attente est indiqué (document interne). Aucun montant.
+   */
+  app.get('/progress', authenticated, async (request, reply) => {
+    const auth = getAuth(request);
+    const { projectId } = progressQuery.parse(request.query);
+    await projectName(prisma, auth.companyId, projectId);
+    await assertProjectAccess(auth, projectId);
+    const { view, pendingEntries } = await buildProgressReport(prisma, auth.companyId, projectId);
+    return sendProgressPdf(reply, {
+      header: await companyHeader(prisma, auth.companyId),
+      view,
+      pendingEntries,
+      photos: await loadPdfPhotos(prisma, storage, view),
+      generatedAt: new Date(),
+    });
   });
 }
