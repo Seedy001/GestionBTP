@@ -1,4 +1,4 @@
-import { canSync, phoneSchema } from '@chantier/shared';
+import { type AuthResponse, canSync } from '@chantier/shared';
 import { PendingDataError, TransportError } from '@chantier/sync-client';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
@@ -17,8 +17,12 @@ const ForgotPassword = lazy(() =>
   import('./ForgotPassword').then((m) => ({ default: m.ForgotPassword })),
 );
 
+const ChangePasswordStep = lazy(() =>
+  import('./ChangePasswordStep').then((m) => ({ default: m.ChangePasswordStep })),
+);
+
 const formSchema = z.object({
-  phone: phoneSchema,
+  username: z.string().trim().min(1, 'required'),
   password: z.string().min(1, 'required'),
 });
 type FormInput = z.input<typeof formSchema>;
@@ -27,9 +31,15 @@ type FormOutput = z.output<typeof formSchema>;
 /** Codes d'erreur ayant une traduction dédiée ; tout autre code affiche le message générique. */
 const KNOWN_ERRORS = ['invalid_credentials', 'rate_limited', 'viewer_not_supported'];
 
-async function signIn({ phone, password }: FormOutput): Promise<void> {
+/** Connexion vérifiée mais pas encore adoptée : il faut d'abord un mot de passe qui suit la règle. */
+interface PasswordChange {
+  auth: AuthResponse;
+  currentPassword: string;
+}
+
+async function signIn({ username, password }: FormOutput): Promise<PasswordChange | null> {
   const deviceId = await syncClient.deviceId();
-  const auth = await session.login(phone, password, deviceId);
+  const auth = await session.login(username, password, deviceId);
 
   // Le rôle client (lecture seule) passera par des liens de consultation, pas par l'application.
   if (!canSync(auth.user.role)) {
@@ -43,7 +53,15 @@ async function signIn({ phone, password }: FormOutput): Promise<void> {
     await session.discard(auth);
     throw error;
   }
+  if (auth.passwordChangeRequired) return { auth, currentPassword: password };
   session.commit(auth);
+  return null;
+}
+
+/** Minutes avant la fin du blocage, tirées du détail renvoyé par le serveur. */
+function retryMinutes(error: ApiRequestError): number {
+  const match = /retry_in_minutes:(\d+)/.exec(error.detail ?? '');
+  return match ? Number(match[1]) : 15;
 }
 
 export function LoginPage() {
@@ -51,26 +69,28 @@ export function LoginPage() {
   const { status } = useSession();
   const [showPassword, setShowPassword] = useState(false);
   const [mode, setMode] = useState<'login' | 'forgot' | 'reset-done'>('login');
+  const [passwordChange, setPasswordChange] = useState<PasswordChange | null>(null);
   const {
     register,
     handleSubmit,
     formState: { errors },
   } = useForm<FormInput, unknown, FormOutput>({ resolver: zodResolver(formSchema) });
-  const login = useMutation({ mutationFn: signIn });
+  const login = useMutation({ mutationFn: signIn, onSuccess: setPasswordChange });
 
   let failure: string | null = null;
   if (login.error instanceof PendingDataError) {
     failure = t('login.errors.pending_other_account', { count: login.error.pending });
   } else if (login.error instanceof TransportError) {
     failure = t('login.errors.network');
+  } else if (login.error instanceof ApiRequestError && login.error.code === 'account_locked') {
+    failure = t('login.errors.account_locked', { count: retryMinutes(login.error) });
   } else if (login.error instanceof ApiRequestError && KNOWN_ERRORS.includes(login.error.code)) {
     failure = t(`login.errors.${login.error.code}`);
   } else if (login.error) {
     failure = t('login.errors.unknown');
   }
 
-  const fieldError = (code: string | undefined) =>
-    code ? t(`login.errors.${code === 'required' ? 'required' : 'invalid_phone'}`) : null;
+  const fieldError = (code: string | undefined) => (code ? t('login.errors.required') : null);
   const inputClass =
     'mt-1 block min-h-14 w-full rounded-xl border-2 border-ink bg-paper px-4 text-lg font-semibold';
 
@@ -90,7 +110,19 @@ export function LoginPage() {
         </p>
       )}
 
-      {mode === 'forgot' ? (
+      {passwordChange ? (
+        <Suspense fallback={null}>
+          <ChangePasswordStep
+            auth={passwordChange.auth}
+            currentPassword={passwordChange.currentPassword}
+            onCancel={() => {
+              void session.discard(passwordChange.auth);
+              setPasswordChange(null);
+              login.reset();
+            }}
+          />
+        </Suspense>
+      ) : mode === 'forgot' ? (
         <Suspense fallback={null}>
           <ForgotPassword onDone={() => setMode('reset-done')} onCancel={() => setMode('login')} />
         </Suspense>
@@ -101,21 +133,23 @@ export function LoginPage() {
           className="space-y-4"
         >
           <div>
-            <label htmlFor="phone" className="text-base font-bold">
-              {t('login.phone')}
+            <label htmlFor="username" className="text-base font-bold">
+              {t('login.username')}
             </label>
             <input
-              id="phone"
-              type="tel"
-              inputMode="tel"
+              id="username"
+              type="text"
               autoComplete="username"
-              aria-describedby="phone-hint"
-              aria-invalid={!!errors.phone}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-describedby="username-hint"
+              aria-invalid={!!errors.username}
               className={inputClass}
-              {...register('phone')}
+              {...register('username')}
             />
-            <p id="phone-hint" className="mt-1 text-sm text-muted">
-              {fieldError(errors.phone?.message) ?? t('login.phoneHint')}
+            <p id="username-hint" className="mt-1 text-sm text-muted">
+              {fieldError(errors.username?.message) ?? t('login.usernameHint')}
             </p>
           </div>
 

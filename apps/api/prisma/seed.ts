@@ -69,11 +69,11 @@ await prisma.$transaction(
     // --- Utilisateurs : un par rôle ---
     const passwordHash = await hashPassword(DEMO_PASSWORD);
     const accounts = [
-      { name: 'Awa Diagne', phone: '+221770000001', role: 'owner' },
-      { name: 'Babacar Gueye', phone: '+221770000002', role: 'manager' },
-      { name: 'Amadou Sy', phone: '+221770000003', role: 'foreman' },
-      { name: 'Fatou Mbaye', phone: '+221770000004', role: 'accountant' },
-      { name: 'Client Démo', phone: '+221770000005', role: 'viewer' },
+      { name: 'Awa Diagne', username: 'awa.diagne', phone: '+221770000001', role: 'owner' },
+      { name: 'Babacar Gueye', username: 'babacar.gueye', phone: '+221770000002', role: 'manager' },
+      { name: 'Amadou Sy', username: 'amadou.sy', phone: '+221770000003', role: 'foreman' },
+      { name: 'Fatou Mbaye', username: 'fatou.mbaye', phone: '+221770000004', role: 'accountant' },
+      { name: 'Client Démo', username: 'client.demo', phone: '+221770000005', role: 'viewer' },
     ] as const;
     const users = [];
     for (const account of accounts) {
@@ -436,11 +436,11 @@ await prisma.$transaction(
 console.log(`
 Données de démonstration chargées : Baobab Construction SARL
 
-  Rôle                    Téléphone         Mot de passe
-  Patron                  77 000 00 01      ${DEMO_PASSWORD}
-  Conducteur de travaux   77 000 00 02      ${DEMO_PASSWORD}
-  Chef de chantier        77 000 00 03      ${DEMO_PASSWORD}
-  Comptable               77 000 00 04      ${DEMO_PASSWORD}
-  Client (lecture seule)  77 000 00 05      ${DEMO_PASSWORD}
+  Rôle                    Nom d'utilisateur   Mot de passe
+  Patron                  awa.diagne          ${DEMO_PASSWORD}
+  Conducteur de travaux   babacar.gueye       ${DEMO_PASSWORD}
+  Chef de chantier        amadou.sy           ${DEMO_PASSWORD}
+  Comptable               fatou.mbaye         ${DEMO_PASSWORD}
+  Client (lecture seule)  client.demo         ${DEMO_PASSWORD}
 `);
 await prisma.$disconnect();

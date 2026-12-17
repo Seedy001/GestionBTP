@@ -27,7 +27,7 @@ avancement.
 | 6     | Matériaux du chantier : stock, livraisons, demandes         | #4     | Phase 3        |
 | 7     | Avancement par lot et page de lecture pour le client        | #5     | Phases 4 et 5  |
 | 8     | ~~Paie déclarable et paiement par Wave~~ (retirée)          | #9     | nouveau        |
-| 9     | Plus tard : wolof, un numéro dans plusieurs entreprises     | #10    | nouveau        |
+| 9     | Nom d'utilisateur, règle du mot de passe, blocage           | #10    | nouveau        |
 
 Retirés du périmètre le 15 décembre 2026 : factures, avoirs, facturation électronique,
 situations de travaux chiffrées, paiements des clients, dépenses, avances sur salaire, export
@@ -147,12 +147,26 @@ bulletins de paie, les cotisations IPRES / CSS / IPM, les déclarations et le pa
 ouvriers par Wave restent au comptable ou aux RH, hors de l'application. L'application leur
 fournit le pointage et l'état de paie brut (PDF et Excel). L'étape 9 vient après l'étape 7.
 
-## Étape 9 · Plus tard (#10)
+## Étape 9 · Nom d'utilisateur et mot de passe plus solide (#10)
 
-- Wolof (ou icônes et messages audio) pour les chefs de chantier peu à l'aise avec l'écrit.
-- Un même numéro de téléphone dans plusieurs entreprises.
-- Retiré : export comptable SYSCOHADA. L'abonnement à ChantierFacile, si l'application est
-  vendue, est une question commerciale à part, pas une étape de développement.
+Décision de Metsan, 17 décembre 2026 : le wolof et « un même numéro dans plusieurs
+entreprises » sont **retirés**. À la place, chaque employé se connecte avec **son propre nom
+d'utilisateur**, car un numéro de téléphone est facile à deviner. Le numéro reste sur le compte
+comme contact et pour recevoir le code « mot de passe oublié ».
+
+- Connexion par nom d'utilisateur (par exemple `moussa.diop`), unique sur toute la plateforme.
+- Comptes existants : un nom tiré de « prénom nom » est donné à chacun, le patron peut le
+  changer dans Comptes.
+- Règle du mot de passe à la création et à chaque changement ; un compte dont l'ancien mot de
+  passe ne suit pas la règle en choisit un nouveau à sa prochaine connexion.
+- Blocage du compte 15 minutes après 5 mots de passe faux, en plus de la limite d'essais par
+  minute.
+- Retiré : wolof, numéro dans plusieurs entreprises, export comptable SYSCOHADA.
+  L'abonnement à ChantierFacile, si l'application est vendue, est une question commerciale à
+  part, pas une étape de développement.
+
+**Fait (décembre 2026) :** hypothèses n° 80 à 86 dans [ASSUMPTIONS.md](ASSUMPTIONS.md).
+**À confirmer par Metsan :** la règle du mot de passe (n° 82).
 
 ## Façon de travailler
 

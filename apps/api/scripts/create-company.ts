@@ -3,9 +3,9 @@
  * (ALLOW_REGISTRATION=false en production). Voir docs/EXPLOITATION.md.
  *
  * Usage (développement) :
- *   pnpm --filter @chantier/api company:create -- --entreprise "BTP Thiès" --patron "Awa Diop" --telephone 771234567
+ *   pnpm --filter @chantier/api company:create -- --entreprise "BTP Thiès" --patron "Awa Diop" --utilisateur awa.diop --telephone 771234567
  * Usage (serveur, image de production) :
- *   docker compose run --rm api node dist/scripts/create-company.js --entreprise … --patron … --telephone …
+ *   docker compose run --rm api node dist/scripts/create-company.js --entreprise … --patron … --utilisateur … --telephone …
  *
  * Le mot de passe du patron est demandé au clavier (jamais en argument : il resterait dans
  * l'historique du terminal). Il peut aussi arriver sur l'entrée standard, une seule ligne.
@@ -15,12 +15,14 @@ import { parseArgs } from 'node:util';
 import { ZodError } from 'zod';
 import { createPrisma } from '../src/db';
 import { loadEnv } from '../src/env';
-import { createCompanyAsOperator, PhoneTakenError } from '../src/modules/company/create';
+import { CompanyCreationError, createCompanyAsOperator } from '../src/modules/company/create';
 
 async function readPassword(): Promise<string> {
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: false });
   if (process.stdin.isTTY) {
-    process.stdout.write('Mot de passe du patron (8 caractères minimum, non affiché) : ');
+    process.stdout.write(
+      'Mot de passe du patron (10 caractères minimum, lettres et chiffres, non affiché) : ',
+    );
     process.stdin.setRawMode(true);
     return new Promise((resolve) => {
       let value = '';
@@ -53,13 +55,14 @@ const { values } = parseArgs({
   options: {
     entreprise: { type: 'string' },
     patron: { type: 'string' },
+    utilisateur: { type: 'string' },
     telephone: { type: 'string' },
   },
 });
 
-if (!values.entreprise || !values.patron || !values.telephone) {
+if (!values.entreprise || !values.patron || !values.utilisateur || !values.telephone) {
   console.error(
-    'Usage : create-company --entreprise "Nom" --patron "Prénom Nom" --telephone 77XXXXXXX',
+    'Usage : create-company --entreprise "Nom" --patron "Prénom Nom" --utilisateur prenom.nom --telephone 77XXXXXXX',
   );
   process.exit(2);
 }
@@ -71,12 +74,15 @@ try {
   const { company, user } = await createCompanyAsOperator(prisma, {
     companyName: values.entreprise,
     ownerName: values.patron,
+    username: values.utilisateur,
     phone: values.telephone,
     password,
   });
-  console.log(`Entreprise « ${company.name} » créée. Le patron se connecte avec le ${user.phone}.`);
+  console.log(
+    `Entreprise « ${company.name} » créée. Le patron se connecte avec le nom d’utilisateur « ${user.username} ».`,
+  );
 } catch (error) {
-  if (error instanceof PhoneTakenError) console.error(error.message);
+  if (error instanceof CompanyCreationError) console.error(error.message);
   else if (error instanceof ZodError)
     console.error(
       `Données refusées : ${error.issues.map((i) => `${i.path.join('.')} (${i.message})`).join(', ')}`,

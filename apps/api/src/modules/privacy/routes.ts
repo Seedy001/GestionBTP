@@ -52,6 +52,7 @@ async function userData(db: Db, companyId: string, userId: string) {
     select: {
       id: true,
       name: true,
+      username: true,
       phone: true,
       email: true,
       role: true,
@@ -368,7 +369,8 @@ export async function privacyRoutes(app: FastifyInstance): Promise<void> {
           where: { id },
           data: {
             name: ANONYMIZED_USER_NAME,
-            // Le numéro est l'identifiant de connexion (unique) : il est libéré.
+            // Le nom d'utilisateur et le numéro sont uniques : ils sont libérés.
+            username: `efface-${id}`,
             phone: `efface-${id}`,
             email: null,
             // Empreinte d'un secret jeté : plus aucun mot de passe ne correspond.

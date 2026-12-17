@@ -324,6 +324,12 @@ export function MorePage() {
             <p className="text-base text-ink-soft">
               {t(`roles.${user.role}`)} · {user.phone}
             </p>
+            {/* Session gardée par une version précédente : le nom arrive au prochain renouvellement. */}
+            {user.username && (
+              <p className="text-base text-ink-soft">
+                {t('more.username', { username: user.username })}
+              </p>
+            )}
           </Card>
         )}
 

@@ -34,6 +34,8 @@ export class ApiRequestError extends Error {
   constructor(
     public readonly status: number,
     public readonly code: string,
+    /** Détail technique éventuel (par exemple `retry_in_minutes:12`). */
+    public readonly detail?: string,
   ) {
     super(code);
     this.name = 'ApiRequestError';
@@ -132,30 +134,56 @@ export class SessionStore {
     }
   }
 
-  private static async errorCode(response: Response): Promise<string> {
+  private static async apiError(response: Response): Promise<ApiRequestError> {
     try {
       const parsed = apiErrorSchema.safeParse(await response.json());
-      if (parsed.success) return parsed.data.error.code;
+      if (parsed.success) {
+        const { code, message } = parsed.data.error;
+        return new ApiRequestError(response.status, code, message);
+      }
     } catch {
       // Réponse non JSON (proxy, page d'erreur) : code générique.
     }
-    return 'unknown';
+    return new ApiRequestError(response.status, 'unknown');
   }
 
-  /** Vérifie le mot de passe auprès du serveur. La session n'est adoptée qu'avec `commit`. */
-  async login(phone: string, password: string, deviceId: string): Promise<AuthResponse> {
+  /**
+   * Vérifie le nom d'utilisateur et le mot de passe auprès du serveur. La session n'est adoptée
+   * qu'avec `commit`. Si `passwordChangeRequired` est vrai, le jeton reçu ne sert qu'à choisir un
+   * nouveau mot de passe (`changePassword`) avant `commit`.
+   */
+  async login(username: string, password: string, deviceId: string): Promise<AuthResponse> {
     const response = await this.raw('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ phone, password, deviceId }),
+      body: JSON.stringify({ username, password, deviceId }),
     });
     if (!response.ok) {
-      throw new ApiRequestError(response.status, await SessionStore.errorCode(response));
+      throw await SessionStore.apiError(response);
     }
     return authResponseSchema.parse(await response.json());
   }
 
+  /**
+   * Change le mot de passe avec le jeton d'une connexion pas encore adoptée (mot de passe
+   * qui ne suit plus la règle). Le serveur lève alors la restriction de cette session.
+   */
+  async changePassword(
+    auth: AuthResponse,
+    currentPassword: string,
+    password: string,
+  ): Promise<void> {
+    const response = await this.raw(
+      '/auth/password/change',
+      { method: 'POST', body: JSON.stringify({ currentPassword, password }) },
+      auth.accessToken,
+    );
+    if (!response.ok) {
+      throw await SessionStore.apiError(response);
+    }
+  }
+
   commit(auth: AuthResponse): void {
-    this.adopt(auth);
+    this.adopt({ ...auth, passwordChangeRequired: false });
   }
 
   /** Ferme une session côté serveur sans toucher à l'état local (connexion abandonnée). */
@@ -176,24 +204,24 @@ export class SessionStore {
   }
 
   /** Mot de passe oublié : demande un code à usage unique par SMS ou WhatsApp. */
-  async requestPasswordCode(phone: string, channel: 'sms' | 'whatsapp'): Promise<void> {
+  async requestPasswordCode(username: string, channel: 'sms' | 'whatsapp'): Promise<void> {
     const response = await this.raw('/auth/password/forgot', {
       method: 'POST',
-      body: JSON.stringify({ phone, channel }),
+      body: JSON.stringify({ username, channel }),
     });
     if (!response.ok) {
-      throw new ApiRequestError(response.status, await SessionStore.errorCode(response));
+      throw await SessionStore.apiError(response);
     }
   }
 
   /** Mot de passe oublié : choisit un nouveau mot de passe avec le code reçu. */
-  async resetPassword(phone: string, code: string, password: string): Promise<void> {
+  async resetPassword(username: string, code: string, password: string): Promise<void> {
     const response = await this.raw('/auth/password/reset', {
       method: 'POST',
-      body: JSON.stringify({ phone, code, password }),
+      body: JSON.stringify({ username, code, password }),
     });
     if (!response.ok) {
-      throw new ApiRequestError(response.status, await SessionStore.errorCode(response));
+      throw await SessionStore.apiError(response);
     }
   }
 
@@ -235,7 +263,14 @@ export class SessionStore {
       if (!response.ok) throw new TransportError('server', `refresh ${response.status}`);
       // Le serveur a reposé le cookie : l'ancien jeton gardé en clair n'est plus utile.
       this.legacyRefreshToken = null;
-      this.adopt(authResponseSchema.parse(await response.json()));
+      const auth = authResponseSchema.parse(await response.json());
+      if (auth.passwordChangeRequired) {
+        // Session réservée au changement de mot de passe : on repasse par l'écran de connexion,
+        // qui le demande. Les saisies locales restent en attente.
+        this.expire();
+        return false;
+      }
+      this.adopt(auth);
       return true;
     })().finally(() => {
       this.refreshing = null;

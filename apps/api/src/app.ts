@@ -117,7 +117,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     }
     if (error instanceof ZodError) {
       const message = error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
-      return reply.status(400).send({ error: { code: 'validation', message } });
+      // Règle du mot de passe ou du nom d'utilisateur : code précis, traduit par l'application.
+      const precise = error.issues.find((i) => /^(password_|invalid_username$)/.test(i.message));
+      return reply.status(400).send({ error: { code: precise?.message ?? 'validation', message } });
     }
     const status = (error as { statusCode?: number }).statusCode;
     if (typeof status === 'number' && status >= 400 && status < 500) {

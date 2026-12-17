@@ -9,6 +9,7 @@ import {
   http,
   login,
   nextPhone,
+  nextUsername,
   registerCompany,
   sessionCookie,
   resetDb,
@@ -42,24 +43,36 @@ describe('authentification', () => {
     expect(user.passwordHash).not.toContain(PASSWORD);
   });
 
-  it('accepte le numéro saisi au format local', async () => {
-    const local = owner.phone
-      .replace('+221', '')
-      .replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4');
+  it('accepte le nom d’utilisateur saisi en majuscules ou avec des espaces', async () => {
     await http(ctx)
       .post('/auth/login')
-      .send({ phone: local, password: PASSWORD, deviceId: 'device-local-1' })
+      .send({
+        username: `  ${owner.username.toUpperCase()} `,
+        password: PASSWORD,
+        deviceId: 'device-local-1',
+      })
       .expect(200);
   });
 
-  it('répond de la même façon pour un numéro inconnu et un mauvais mot de passe', async () => {
+  it('ne connecte plus avec le numéro de téléphone', async () => {
+    await http(ctx)
+      .post('/auth/login')
+      .send({ phone: owner.phone, password: PASSWORD, deviceId: 'device-local-1' })
+      .expect(400);
+    await http(ctx)
+      .post('/auth/login')
+      .send({ username: owner.phone, password: PASSWORD, deviceId: 'device-local-1' })
+      .expect(401);
+  });
+
+  it('répond de la même façon pour un nom inconnu et un mauvais mot de passe', async () => {
     const wrong = await http(ctx)
       .post('/auth/login')
-      .send({ phone: owner.phone, password: 'mauvais-mot-de-passe', deviceId: 'device-x-1' })
+      .send({ username: owner.username, password: 'mauvais-mot-de-passe', deviceId: 'device-x-1' })
       .expect(401);
     const unknown = await http(ctx)
       .post('/auth/login')
-      .send({ phone: nextPhone(), password: PASSWORD, deviceId: 'device-x-1' })
+      .send({ username: nextUsername('inconnu'), password: PASSWORD, deviceId: 'device-x-1' })
       .expect(401);
     expect(wrong.body).toEqual(unknown.body);
     expect(wrong.body.error.code).toBe('invalid_credentials');
@@ -102,7 +115,7 @@ describe('authentification', () => {
   it('garde le jeton de rafraîchissement hors de portée du JavaScript (cookie httpOnly)', async () => {
     const res = await http(ctx)
       .post('/auth/login')
-      .send({ phone: owner.phone, password: PASSWORD, deviceId: 'device-cookie-1' })
+      .send({ username: owner.username, password: PASSWORD, deviceId: 'device-cookie-1' })
       .expect(200);
     expect(res.body.refreshToken).toBeUndefined();
     const cookie = String(res.headers['set-cookie']);
@@ -160,23 +173,54 @@ describe('rôles et gestion des comptes', () => {
       await http(ctx)
         .post('/users')
         .set(bearer(account))
-        .send({ name: 'Intrus', phone: nextPhone(), password: PASSWORD, role: 'owner' })
+        .send({
+          name: 'Intrus',
+          username: nextUsername('intrus'),
+          phone: nextPhone(),
+          password: PASSWORD,
+          role: 'owner',
+        })
         .expect(403);
     }
     const list = await http(ctx).get('/users').set(bearer(owner)).expect(200);
     expect(list.body.users).toHaveLength(3);
   });
 
-  it('refuse un numéro déjà utilisé et un mot de passe trop court', async () => {
-    await http(ctx)
+  it('refuse un nom d’utilisateur ou un numéro déjà utilisé, et un mot de passe trop court', async () => {
+    const taken = await http(ctx)
       .post('/users')
       .set(bearer(owner))
-      .send({ name: 'Doublon', phone: owner.phone, password: PASSWORD, role: 'foreman' })
+      .send({
+        name: 'Doublon',
+        username: owner.username,
+        phone: nextPhone(),
+        password: PASSWORD,
+        role: 'foreman',
+      })
       .expect(409);
+    expect(taken.body.error.code).toBe('username_taken');
+    const phone = await http(ctx)
+      .post('/users')
+      .set(bearer(owner))
+      .send({
+        name: 'Doublon',
+        username: nextUsername('doublon'),
+        phone: owner.phone,
+        password: PASSWORD,
+        role: 'foreman',
+      })
+      .expect(409);
+    expect(phone.body.error.code).toBe('phone_taken');
     await http(ctx)
       .post('/users')
       .set(bearer(owner))
-      .send({ name: 'Court', phone: nextPhone(), password: '1234', role: 'foreman' })
+      .send({
+        name: 'Court',
+        username: nextUsername('court'),
+        phone: nextPhone(),
+        password: '1234',
+        role: 'foreman',
+      })
       .expect(400);
   });
 
@@ -222,7 +266,7 @@ describe('rôles et gestion des comptes', () => {
       .expect(200);
     await http(ctx)
       .post('/auth/login')
-      .send({ phone: foreman.phone, password: PASSWORD, deviceId: foreman.deviceId })
+      .send({ username: foreman.username, password: PASSWORD, deviceId: foreman.deviceId })
       .expect(401);
     await http(ctx).get('/auth/me').set(bearer(foreman)).expect(401);
   });
@@ -254,7 +298,7 @@ describe('isolation entre entreprises', () => {
       .set(bearer(owner))
       .expect(404);
     // Le compte visé est intact.
-    await login(ctx, otherForeman.phone);
+    await login(ctx, otherForeman.username);
   });
 });
 
@@ -265,9 +309,20 @@ describe('limitation du taux de requêtes', () => {
       const attempt = () =>
         http(limited)
           .post('/auth/login')
-          .send({ phone: owner.phone, password: 'faux-mot-de-passe', deviceId: 'device-brute-1' });
-      for (let i = 0; i < 3; i++) expect((await attempt()).status).toBe(401);
-      const blocked = await attempt();
+          .send({
+            username: nextUsername('inconnu'),
+            password: 'faux-mot-de-passe',
+            deviceId: 'device-brute-1',
+          });
+      // Nom inconnu : pas de blocage de compte, seule la limite par minute joue.
+      const username = nextUsername('inconnu');
+      const sameName = () =>
+        http(limited)
+          .post('/auth/login')
+          .send({ username, password: 'faux-mot-de-passe', deviceId: 'device-brute-1' });
+      expect((await attempt()).status).toBe(401);
+      for (let i = 0; i < 3; i++) expect((await sameName()).status).toBe(401);
+      const blocked = await sameName();
       expect(blocked.status).toBe(429);
       expect(blocked.body.error.code).toBe('rate_limited');
     } finally {
@@ -275,26 +330,26 @@ describe('limitation du taux de requêtes', () => {
     }
   });
 
-  it('compte la connexion par numéro : un autre numéro derrière la même adresse IP passe', async () => {
+  it('compte la connexion par nom : un autre compte derrière la même adresse IP passe', async () => {
     const colleague = await addUser(ctx, owner, 'foreman');
     const limited = await createTestApp({ loginRateLimit: 3 });
     try {
+      const username = nextUsername('inconnu');
       for (let i = 0; i < 3; i++) {
         await http(limited)
           .post('/auth/login')
-          .send({ phone: owner.phone, password: 'faux-mot-de-passe', deviceId: 'device-a' })
+          .send({ username, password: 'faux-mot-de-passe', deviceId: 'device-a' })
           .expect(401);
       }
-      // Même numéro saisi autrement (format local) : toujours bloqué.
-      const local = owner.phone.replace('+221', '');
+      // Même nom saisi en majuscules : toujours bloqué.
       await http(limited)
         .post('/auth/login')
-        .send({ phone: local, password: PASSWORD, deviceId: 'device-a' })
+        .send({ username: username.toUpperCase(), password: PASSWORD, deviceId: 'device-a' })
         .expect(429);
       // Collègue sur le même réseau (même adresse IP) : non bloqué.
       await http(limited)
         .post('/auth/login')
-        .send({ phone: colleague.phone, password: PASSWORD, deviceId: 'device-b' })
+        .send({ username: colleague.username, password: PASSWORD, deviceId: 'device-b' })
         .expect(200);
     } finally {
       await closeTestApp(limited);

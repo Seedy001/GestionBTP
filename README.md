@@ -16,8 +16,8 @@ validé par le bureau, et page de lecture pour le client (lien sans compte, sans
 (les taux de paie y sont **à valider**).
 
 **Suite :** l'ordre des étapes de travail et leurs tickets sont dans
-[docs/ROADMAP.md](docs/ROADMAP.md). Prochaine étape : wolof et un numéro pour
-plusieurs entreprises (#10).
+[docs/ROADMAP.md](docs/ROADMAP.md). Étape 9 (#10) : connexion par nom d'utilisateur,
+règle du mot de passe et blocage d'un compte après 5 mots de passe faux.
 
 ## Démarrer en moins de 10 minutes
 
@@ -32,15 +32,15 @@ pnpm db:seed                            # 5. données de démonstration
 pnpm dev                                # 6. API (port 3000) + application (port 5173)
 ```
 
-Ouvrir <http://localhost:5173> et se connecter avec un compte de démonstration
-(mot de passe : `chantier2026`).
+Ouvrir <http://localhost:5173> et se connecter avec un compte de démonstration, par son nom
+d'utilisateur (mot de passe : `chantier2026`).
 
-| Rôle                  | Téléphone    | Ce qu'il voit                            |
-| --------------------- | ------------ | ---------------------------------------- |
-| Patron                | 77 000 00 01 | Tout, montants compris                   |
-| Conducteur de travaux | 77 000 00 02 | Tout, montants compris                   |
-| Chef de chantier      | 77 000 00 03 | Chantiers et pointage, **aucun montant** |
-| Comptable             | 77 000 00 04 | Tout, montants compris                   |
+| Rôle                  | Nom d'utilisateur | Ce qu'il voit                            |
+| --------------------- | ----------------- | ---------------------------------------- |
+| Patron                | `awa.diagne`      | Tout, montants compris                   |
+| Conducteur de travaux | `babacar.gueye`   | Tout, montants compris                   |
+| Chef de chantier      | `amadou.sy`       | Chantiers et pointage, **aucun montant** |
+| Comptable             | `fatou.mbaye`     | Tout, montants compris                   |
 
 ### Essayer le mode hors ligne
 

@@ -66,13 +66,18 @@ let phoneCounter = 0;
 /** Numéro sénégalais unique (+22177…). */
 export const nextPhone = () => `+22177${String(1_000_000 + ++phoneCounter).slice(-7)}`;
 
-export const PASSWORD = 'motdepasse-solide';
+export const PASSWORD = 'motdepasse-solide-2026';
+
+let usernameCounter = 0;
+/** Nom d'utilisateur unique pour les tests. */
+export const nextUsername = (prefix = 'compte') => `${prefix}.${++usernameCounter}`;
 
 export interface Account {
   token: string;
   refreshToken: string;
   userId: string;
   companyId: string;
+  username: string;
   phone: string;
   deviceId: string;
 }
@@ -101,6 +106,7 @@ const toAccount = (
     refreshToken: sessionCookieToken(res),
     userId: session.user.id,
     companyId: session.company.id,
+    username: session.user.username,
     phone: session.user.phone,
     deviceId,
   };
@@ -117,6 +123,7 @@ export async function registerCompany(
     .send({
       companyName: name,
       ownerName: 'Patron',
+      username: nextUsername('patron'),
       phone: nextPhone(),
       password: PASSWORD,
       deviceId,
@@ -127,22 +134,25 @@ export async function registerCompany(
 
 /** Crée un utilisateur dans l'entreprise du patron, puis le connecte. */
 export async function addUser(ctx: TestContext, owner: Account, role: Role): Promise<Account> {
-  const phone = nextPhone();
+  const username = nextUsername(role);
   await http(ctx)
     .post('/users')
     .set('Authorization', `Bearer ${owner.token}`)
-    .send({ name: `Utilisateur ${role}`, phone, password: PASSWORD, role })
+    .send({ name: `Utilisateur ${role}`, username, phone: nextPhone(), password: PASSWORD, role })
     .expect(201);
-  return login(ctx, phone);
+  return login(ctx, username);
 }
 
 export async function login(
   ctx: TestContext,
-  phone: string,
+  username: string,
   password = PASSWORD,
 ): Promise<Account> {
   const deviceId = `device-${uuidv7()}`;
-  const res = await http(ctx).post('/auth/login').send({ phone, password, deviceId }).expect(200);
+  const res = await http(ctx)
+    .post('/auth/login')
+    .send({ username, password, deviceId })
+    .expect(200);
   return toAccount(res, deviceId);
 }
 

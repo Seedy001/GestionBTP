@@ -8,10 +8,10 @@ production (voir « Ce qui dépend de l'hébergeur » plus bas).
 
 ## Les personnes concernées
 
-| Personne                                                 | Ce qui est gardé                                                                                                                             | Pourquoi                                                  |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Compte (patron, conducteur, chef de chantier, comptable) | nom, téléphone (identifiant de connexion), e-mail facultatif, rôle, chantiers affectés, sessions (appareil et dates), journal de ses actions | se connecter, savoir qui a fait quoi                      |
-| Ouvrier                                                  | nom, téléphone facultatif, poste, mode de paie et taux, chantiers, pointages (présence, heures sup, minutes de retard), paies, avances       | tenir le pointage et préparer la paie remise au comptable |
+| Personne                                                 | Ce qui est gardé                                                                                                                                                                                          | Pourquoi                                                  |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Compte (patron, conducteur, chef de chantier, comptable) | nom, nom d'utilisateur (identifiant de connexion), téléphone (contact et code « mot de passe oublié »), e-mail facultatif, rôle, chantiers affectés, sessions (appareil et dates), journal de ses actions | se connecter, savoir qui a fait quoi                      |
+| Ouvrier                                                  | nom, téléphone facultatif, poste, mode de paie et taux, chantiers, pointages (présence, heures sup, minutes de retard), paies, avances                                                                    | tenir le pointage et préparer la paie remise au comptable |
 
 **Pas de numéro de pièce d'identité** (décision de Metsan, 14 décembre 2026). La colonne
 `workers.id_number_encrypted` et la clé de chiffrement `FIELD_ENCRYPTION_KEY` ont été retirées
@@ -70,7 +70,7 @@ paie (et le comptable en a besoin), mais plus rien n'y permet de retrouver la pe
   **Refusé tant qu'il reste des pointages non validés** : il faut les valider ou les supprimer
   d'abord, pour ne pas fausser la paie en cours.
 - **Compte** (`POST /privacy/users/:id/erase`) : nom remplacé par « Compte effacé »,
-  téléphone libéré (il peut servir à un nouveau compte), e-mail et mot de passe effacés, toutes
+  nom d'utilisateur et téléphone libérés (ils peuvent servir à un nouveau compte), e-mail et mot de passe effacés, toutes
   les sessions fermées, affectations retirées. Ses saisies restent, sans son nom. Le patron ne
   peut pas effacer son propre compte : la fermeture de l'entreprise se traite hors de
   l'application.

@@ -2,7 +2,7 @@ import { type ClientErrorReport, type RejectionReport, uuidv7 } from '@chantier/
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadEnv } from '../src/env';
 import type { ErrorReporter } from '../src/lib/error-reporter';
-import { createCompanyAsOperator, PhoneTakenError } from '../src/modules/company/create';
+import { CompanyCreationError, createCompanyAsOperator } from '../src/modules/company/create';
 import {
   type TestContext,
   PASSWORD,
@@ -66,6 +66,7 @@ describe("création d'une entreprise par l'exploitant", () => {
     const { company } = await createCompanyAsOperator(ctx.prisma, {
       companyName: 'BTP Pilote',
       ownerName: 'Awa Diop',
+      username: 'Awa.Diop',
       phone,
       password: PASSWORD,
     });
@@ -77,20 +78,35 @@ describe("création d'une entreprise par l'exploitant", () => {
 
     const res = await http(ctx)
       .post('/auth/login')
-      .send({ phone, password: PASSWORD, deviceId: 'appareil-pilote-1' });
+      .send({ username: 'awa.diop', password: PASSWORD, deviceId: 'appareil-pilote-1' });
     expect(res.status).toBe(200);
     expect(res.body.user.role).toBe('owner');
+    expect(res.body.user.username).toBe('awa.diop');
   });
 
-  it('refuse un numéro déjà pris et un mot de passe trop court', async () => {
+  it('refuse un nom d’utilisateur ou un numéro déjà pris, et un mot de passe faible', async () => {
     const phone = nextPhone();
-    const input = { companyName: 'BTP A', ownerName: 'Awa Diop', phone, password: PASSWORD };
+    const input = {
+      companyName: 'BTP A',
+      ownerName: 'Awa Diop',
+      username: 'awa.diop',
+      phone,
+      password: PASSWORD,
+    };
     await createCompanyAsOperator(ctx.prisma, input);
-    await expect(createCompanyAsOperator(ctx.prisma, input)).rejects.toBeInstanceOf(
-      PhoneTakenError,
-    );
     await expect(
-      createCompanyAsOperator(ctx.prisma, { ...input, phone: nextPhone(), password: 'court' }),
+      createCompanyAsOperator(ctx.prisma, { ...input, phone: nextPhone() }),
+    ).rejects.toThrow(CompanyCreationError);
+    await expect(
+      createCompanyAsOperator(ctx.prisma, { ...input, username: 'awa.diop2' }),
+    ).rejects.toThrow(CompanyCreationError);
+    await expect(
+      createCompanyAsOperator(ctx.prisma, {
+        ...input,
+        username: 'awa.diop3',
+        phone: nextPhone(),
+        password: 'motdepasse',
+      }),
     ).rejects.toThrow();
   });
 });
