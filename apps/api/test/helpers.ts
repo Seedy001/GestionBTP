@@ -66,7 +66,7 @@ let phoneCounter = 0;
 /** Numéro sénégalais unique (+22177…). */
 export const nextPhone = () => `+22177${String(1_000_000 + ++phoneCounter).slice(-7)}`;
 
-export const PASSWORD = 'motdepasse-solide-2026';
+export const PASSWORD = 'Motdepasse-solide-2026';
 
 let usernameCounter = 0;
 /** Nom d'utilisateur unique pour les tests. */

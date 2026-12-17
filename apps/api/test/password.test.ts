@@ -31,7 +31,7 @@ beforeEach(async () => {
   foreman = await addUser(ctx, owner, 'foreman');
 });
 
-const NEW_PASSWORD = 'nouveau-mot-de-passe-7';
+const NEW_PASSWORD = 'Nouveau-mot-de-passe-7';
 const forgot = (username: string, channel = 'whatsapp') =>
   http(ctx).post('/auth/password/forgot').send({ username, channel });
 const reset = (username: string, code: string, password = NEW_PASSWORD) =>
@@ -64,7 +64,7 @@ describe('mot de passe oublié', () => {
       .expect(401);
 
     // Usage unique.
-    await reset(foreman.username, code, 'encore-un-autre-8').expect(400);
+    await reset(foreman.username, code, 'Encore-un-autre-8').expect(400);
 
     const actions = (await ctx.prisma.auditLog.findMany({ where: { userId: foreman.userId } })).map(
       (a) => a.action,
@@ -117,7 +117,7 @@ describe('mot de passe oublié', () => {
     const { code } = sender.sent[0]!;
     const weak = await reset(foreman.username, code, 'courtcourt').expect(400);
     expect(weak.body.error.code).toBe('password_needs_letter_and_digit');
-    const named = await reset(foreman.username, code, `${foreman.username}-2026x`).expect(400);
+    const named = await reset(foreman.username, code, `X${foreman.username}-2026`).expect(400);
     expect(named.body.error.code).toBe('password_contains_identity');
     await reset(foreman.username, code).expect(200);
   });

@@ -33,7 +33,9 @@ pnpm dev                                # 6. API (port 3000) + application (port
 ```
 
 Ouvrir <http://localhost:5173> et se connecter avec un compte de démonstration, par son nom
-d'utilisateur (mot de passe : `chantier2026`).
+d'utilisateur (mot de passe : `Chantier2026`, avec un C majuscule). Une base remplie avant
+la règle de la majuscule demande un nouveau mot de passe à la connexion : relancez `pnpm db:seed -- --reset`
+pour repartir des comptes de démonstration.
 
 | Rôle                  | Nom d'utilisateur | Ce qu'il voit                            |
 | --------------------- | ----------------- | ---------------------------------------- |

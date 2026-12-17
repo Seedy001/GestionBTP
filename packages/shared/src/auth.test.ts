@@ -50,24 +50,27 @@ describe("nom d'utilisateur", () => {
 });
 
 describe('règle du mot de passe', () => {
-  it('accepte 10 caractères avec lettres et chiffres', () => {
-    expect(passwordProblem('beton-armé-42')).toBeNull();
-    expect(passwordProblem('chantier2026')).toBeNull();
-    expect(passwordSchema.safeParse('mortier7plus').success).toBe(true);
+  it('accepte 10 caractères avec lettres, chiffres et une majuscule', () => {
+    expect(passwordProblem('Beton-armé-42')).toBeNull();
+    expect(passwordProblem('Chantier2026')).toBeNull();
+    expect(passwordProblem('ÉtageTrois3')).toBeNull();
+    expect(passwordSchema.safeParse('Mortier7plus').success).toBe(true);
   });
 
   it('donne la raison précise du refus', () => {
-    expect(passwordProblem('court1')).toBe('password_too_short');
-    expect(passwordProblem('seulementdeslettres')).toBe('password_needs_letter_and_digit');
+    expect(passwordProblem('Court1')).toBe('password_too_short');
+    expect(passwordProblem('Seulementdeslettres')).toBe('password_needs_letter_and_digit');
     expect(passwordProblem('1234567890')).toBe('password_needs_letter_and_digit');
+    expect(passwordProblem('chantier2026')).toBe('password_needs_uppercase');
+    expect(passwordSchema.safeParse('mortier7plus').success).toBe(false);
     expect(passwordProblem('Azerty1234')).toBe('password_too_common');
-    expect(passwordProblem('senegal123')).toBe('password_too_common');
+    expect(passwordProblem('Senegal123')).toBe('password_too_common');
   });
 
   it("refuse le nom d'utilisateur ou le numéro dans le mot de passe", () => {
     const identity = { username: 'amadou.sy', phone: '+221771234567' };
     expect(passwordProblem('Amadou.Sy2026', identity)).toBe('password_contains_identity');
-    expect(passwordProblem('a771234567', identity)).toBe('password_contains_identity');
-    expect(passwordProblem('beton-armé-42', identity)).toBeNull();
+    expect(passwordProblem('A771234567', identity)).toBe('password_contains_identity');
+    expect(passwordProblem('Beton-armé-42', identity)).toBeNull();
   });
 });

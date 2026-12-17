@@ -6,6 +6,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 const PASSWORD_CODES = [
   'password_too_short',
   'password_needs_letter_and_digit',
+  'password_needs_uppercase',
   'password_too_common',
   'password_contains_identity',
   'password_unchanged',

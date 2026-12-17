@@ -157,16 +157,17 @@ comme contact et pour recevoir le code « mot de passe oublié ».
 - Connexion par nom d'utilisateur (par exemple `moussa.diop`), unique sur toute la plateforme.
 - Comptes existants : un nom tiré de « prénom nom » est donné à chacun, le patron peut le
   changer dans Comptes.
-- Règle du mot de passe à la création et à chaque changement ; un compte dont l'ancien mot de
-  passe ne suit pas la règle en choisit un nouveau à sa prochaine connexion.
+- Règle du mot de passe à la création et à chaque changement : 10 caractères au moins, avec des
+  lettres, des chiffres et une majuscule. Un compte dont l'ancien mot de passe ne suit pas la
+  règle en choisit un nouveau à sa prochaine connexion.
 - Blocage du compte 15 minutes après 5 mots de passe faux, en plus de la limite d'essais par
   minute.
 - Retiré : wolof, numéro dans plusieurs entreprises, export comptable SYSCOHADA.
   L'abonnement à ChantierFacile, si l'application est vendue, est une question commerciale à
   part, pas une étape de développement.
 
-**Fait (décembre 2026) :** hypothèses n° 80 à 86 dans [ASSUMPTIONS.md](ASSUMPTIONS.md).
-**À confirmer par Metsan :** la règle du mot de passe (n° 82).
+**Fait (décembre 2026) :** hypothèses n° 80 à 86 dans [ASSUMPTIONS.md](ASSUMPTIONS.md). Règle
+du mot de passe validée par Metsan le 17 décembre, avec la majuscule obligatoire (n° 82).
 
 ## Façon de travailler
 

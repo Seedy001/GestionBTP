@@ -540,7 +540,7 @@
     "phone": "Téléphone",
     "role": "Rôle",
     "tempPassword": "Mot de passe provisoire",
-    "passwordHint": "10 caractères au moins, avec des lettres et des chiffres. Donnez-le à la personne de vive voix.",
+    "passwordHint": "10 caractères au moins, avec des lettres, des chiffres et une majuscule. Donnez-le à la personne de vive voix.",
     "newPassword": "Nouveau mot de passe",
     "setPassword": "Changer le mot de passe",
     "setUsername": "Changer le nom d'utilisateur",
@@ -1100,13 +1100,14 @@
     }
   },
   "password": {
-    "rule": "10 caractères au moins, avec des lettres et des chiffres. Pas votre nom d'utilisateur ni votre numéro.",
+    "rule": "10 caractères au moins, avec des lettres, des chiffres et une majuscule. Pas votre nom d'utilisateur ni votre numéro.",
     "changeTitle": "Choisissez un nouveau mot de passe",
     "changeIntro": "Votre mot de passe ne suit plus la règle de sécurité. Choisissez-en un nouveau pour continuer. Vos saisies restent sur le téléphone.",
     "changeSubmit": "Enregistrer et continuer",
     "errors": {
       "password_too_short": "Le mot de passe doit faire 10 caractères au moins.",
       "password_needs_letter_and_digit": "Mettez au moins une lettre et au moins un chiffre.",
+      "password_needs_uppercase": "Mettez au moins une majuscule (A, B, C…).",
       "password_too_common": "Ce mot de passe est trop facile à deviner. Choisissez-en un autre.",
       "password_contains_identity": "Le mot de passe ne doit contenir ni le nom d'utilisateur ni le numéro de téléphone.",
       "password_unchanged": "Choisissez un mot de passe différent de l'ancien.",

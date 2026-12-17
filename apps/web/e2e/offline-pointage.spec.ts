@@ -7,8 +7,8 @@ import { todayInDakar } from '@chantier/shared';
  *   tout est synchronisé sans doublon ».
  */
 
-const FOREMAN = { username: 'amadou.sy', password: 'chantier2026' };
-const MANAGER = { username: 'babacar.gueye', password: 'chantier2026' };
+const FOREMAN = { username: 'amadou.sy', password: 'Chantier2026' };
+const MANAGER = { username: 'babacar.gueye', password: 'Chantier2026' };
 const SITE_WORKERS = 8; // ouvriers du chantier « Immeuble R+2 – Mermoz » dans les données de démo
 
 async function login(page: Page) {

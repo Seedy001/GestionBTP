@@ -63,10 +63,11 @@ export function suggestUsername(name: string): string {
 }
 
 /**
- * Règle du mot de passe (étape 9, demande de Metsan) : assez solide sans être lourde à taper
- * sur un téléphone de chantier.
+ * Règle du mot de passe (étape 9, décision de Metsan le 17 déc.) : assez solide sans être lourde
+ * à taper sur un téléphone de chantier.
  * - au moins PASSWORD_MIN_LENGTH caractères ;
  * - au moins une lettre et au moins un chiffre ;
+ * - au moins une majuscule (pas de symbole obligatoire) ;
  * - pas un mot de passe courant (liste ci-dessous), ni le nom d'utilisateur ou le numéro.
  * Les comptes dont le mot de passe ne suit pas la règle en choisissent un nouveau à leur
  * prochaine connexion.
@@ -77,10 +78,14 @@ export const PASSWORD_MAX_LENGTH = 200;
 export type PasswordProblem =
   | 'password_too_short'
   | 'password_needs_letter_and_digit'
+  | 'password_needs_uppercase'
   | 'password_too_common'
   | 'password_contains_identity';
 
-/** Mots de passe parmi les plus essayés, et leurs variantes locales (comparés sans casse). */
+/**
+ * Mots de passe parmi les plus essayés, et leurs variantes locales. Comparés sans casse : une
+ * majuscule ajoutée (« Azerty1234 ») ne les rend pas acceptables.
+ */
 const COMMON_PASSWORDS = new Set([
   '1234567890',
   '0123456789',
@@ -121,6 +126,7 @@ export function passwordProblem(
 ): PasswordProblem | null {
   if (password.length < PASSWORD_MIN_LENGTH) return 'password_too_short';
   if (!/\p{L}/u.test(password) || !/\d/.test(password)) return 'password_needs_letter_and_digit';
+  if (!/\p{Lu}/u.test(password)) return 'password_needs_uppercase';
   const lower = password.toLowerCase();
   if (COMMON_PASSWORDS.has(lower)) return 'password_too_common';
   // Le même caractère répété se devine vite.

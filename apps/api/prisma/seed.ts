@@ -13,7 +13,7 @@ import { loadEnv } from '../src/env';
 import { hashPassword } from '../src/lib/passwords';
 
 const DEMO_COMPANY_ID = '01900000-0000-7000-8000-000000000001';
-const DEMO_PASSWORD = 'chantier2026';
+const DEMO_PASSWORD = 'Chantier2026';
 
 const env = loadEnv();
 if (env.NODE_ENV === 'production') {
