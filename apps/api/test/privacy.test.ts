@@ -173,12 +173,13 @@ describe('effacement d’un ouvrier', () => {
 });
 
 describe('effacement d’un compte', () => {
-  it('anonymise le compte, ferme ses sessions et libère son numéro', async () => {
+  it('anonymise le compte, ferme ses sessions et libère son nom et son numéro', async () => {
     await http(ctx).post(`/privacy/users/${foreman.userId}/erase`).set(bearer(owner)).expect(200);
 
     const user = await ctx.prisma.user.findUniqueOrThrow({ where: { id: foreman.userId } });
     expect(user.name).toBe('Compte effacé');
     expect(user.phone).not.toBe(foreman.phone);
+    expect(user.username).not.toBe(foreman.username);
     expect(user.active).toBe(false);
     expect(await ctx.prisma.refreshToken.count({ where: { userId: foreman.userId } })).toBe(0);
     expect(
@@ -188,13 +189,19 @@ describe('effacement d’un compte', () => {
     await http(ctx).get('/auth/me').set(bearer(foreman)).expect(401);
     await http(ctx)
       .post('/auth/login')
-      .send({ phone: foreman.phone, password: PASSWORD, deviceId: foreman.deviceId })
+      .send({ username: foreman.username, password: PASSWORD, deviceId: foreman.deviceId })
       .expect(401);
-    // Le numéro peut servir à un nouveau compte.
+    // Le nom et le numéro peuvent servir à un nouveau compte.
     await http(ctx)
       .post('/users')
       .set(bearer(owner))
-      .send({ name: 'Nouveau chef', phone: foreman.phone, password: PASSWORD, role: 'foreman' })
+      .send({
+        name: 'Nouveau chef',
+        username: foreman.username,
+        phone: foreman.phone,
+        password: PASSWORD,
+        role: 'foreman',
+      })
       .expect(201);
   });
 

@@ -229,7 +229,11 @@ model User {
   id                   String    @id @db.Uuid
   companyId            String    @map("company_id") @db.Uuid
   name                 String
-  /// Identifiant de connexion, au format international (+221…). Unique sur toute la plateforme.
+  /// Identifiant de connexion (étape 9), unique sur toute la plateforme, en minuscules.
+  /// Choisi par le bureau à la création du compte ; il remplace le numéro, trop facile à deviner.
+  username             String    @unique
+  /// Contact au format international (+221…). Reçoit le code du mot de passe oublié.
+  /// Toujours unique sur la plateforme, mais il ne sert plus à se connecter.
   phone                String    @unique
   email                String?
   passwordHash         String    @map("password_hash")
@@ -241,6 +245,10 @@ model User {
   privacyAcceptedAt    DateTime? @map("privacy_accepted_at") @db.Timestamptz(3)
   /// Compte effacé à la demande (données personnelles remplacées, historique gardé).
   anonymizedAt         DateTime? @map("anonymized_at") @db.Timestamptz(3)
+  /// Mots de passe faux à la suite (remis à zéro à la bonne connexion ou au blocage).
+  failedLogins         Int       @default(0) @map("failed_logins")
+  /// Compte bloqué jusqu'à cette date après LOGIN_MAX_FAILURES mots de passe faux.
+  lockedUntil          DateTime? @map("locked_until") @db.Timestamptz(3)
 
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
@@ -261,15 +269,18 @@ model User {
 /// Pas de rotation du jeton : sur un réseau instable, une réponse perdue déconnecterait
 /// l'utilisateur à tort. L'expiration est glissante (repoussée à chaque utilisation).
 model RefreshToken {
-  id         String    @id @db.Uuid
-  companyId  String    @map("company_id") @db.Uuid
-  userId     String    @map("user_id") @db.Uuid
-  tokenHash  String    @unique @map("token_hash")
-  deviceId   String    @map("device_id")
-  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
-  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz(3)
+  id                     String    @id @db.Uuid
+  companyId              String    @map("company_id") @db.Uuid
+  userId                 String    @map("user_id") @db.Uuid
+  tokenHash              String    @unique @map("token_hash")
+  deviceId               String    @map("device_id")
+  expiresAt              DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt              DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt             DateTime? @map("last_used_at") @db.Timestamptz(3)
+  /// Session ouverte avec un mot de passe qui ne suit pas la règle : elle ne sert qu'à en
+  /// choisir un nouveau. Les autres sessions du compte ne sont pas touchées (hors ligne).
+  passwordChangeRequired Boolean   @default(false) @map("password_change_required")
 
   company Company @relation(fields: [companyId], references: [id])
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -32,7 +32,8 @@
   },
   "login": {
     "title": "Connexion",
-    "phone": "Numéro de téléphone",
+    "username": "Nom d'utilisateur",
+    "usernameHint": "Exemple : moussa.diop",
     "phoneHint": "Exemple : 77 123 45 67",
     "password": "Mot de passe",
     "showPassword": "Afficher le mot de passe",
@@ -41,15 +42,16 @@
     "submitting": "Connexion…",
     "expired": "Votre session a expiré. Reconnectez-vous : vos saisies sont conservées sur ce téléphone.",
     "errors": {
-      "invalid_phone": "Ce numéro de téléphone n'est pas valide.",
       "required": "Ce champ est obligatoire.",
-      "invalid_credentials": "Numéro ou mot de passe incorrect.",
+      "invalid_credentials": "Nom d'utilisateur ou mot de passe incorrect.",
       "rate_limited": "Trop d'essais. Attendez une minute puis réessayez.",
       "network": "Pas de réseau. La première connexion a besoin d'Internet.",
       "viewer_not_supported": "L'accès client arrivera dans une prochaine version.",
       "pending_other_account_one": "Ce téléphone garde {{count}} saisie non envoyée d'un autre compte. Reconnectez-vous avec ce compte pour l'envoyer.",
       "pending_other_account_other": "Ce téléphone garde {{count}} saisies non envoyées d'un autre compte. Reconnectez-vous avec ce compte pour les envoyer.",
-      "unknown": "Connexion impossible pour le moment. Réessayez."
+      "unknown": "Connexion impossible pour le moment. Réessayez.",
+      "account_locked_one": "Trop de mots de passe faux : ce compte est bloqué pendant {{count}} minute. Le patron peut le débloquer en vous donnant un nouveau mot de passe.",
+      "account_locked_other": "Trop de mots de passe faux : ce compte est bloqué pendant {{count}} minutes. Le patron peut le débloquer en vous donnant un nouveau mot de passe."
     },
     "forgot": "Mot de passe oublié ?"
   },
@@ -438,7 +440,8 @@
       "holidays": "Jours fériés",
       "rejections": "Saisies refusées",
       "clientLinks": "Page du client"
-    }
+    },
+    "username": "Nom d'utilisateur : {{username}}"
   },
   "storage": {
     "title": "Stockage du téléphone",
@@ -531,12 +534,16 @@
     "add": "Nouveau compte",
     "create": "Créer le compte",
     "name": "Nom et prénom",
+    "username": "Nom d'utilisateur",
+    "usernameHint": "Pour se connecter. Lettres sans accent, chiffres, point ou tiret. Exemple : moussa.diop",
+    "usernameLine": "Nom d'utilisateur : {{username}}",
     "phone": "Téléphone",
     "role": "Rôle",
     "tempPassword": "Mot de passe provisoire",
-    "passwordHint": "8 caractères au moins. Donnez-le à la personne de vive voix.",
+    "passwordHint": "10 caractères au moins, avec des lettres et des chiffres. Donnez-le à la personne de vive voix.",
     "newPassword": "Nouveau mot de passe",
     "setPassword": "Changer le mot de passe",
+    "setUsername": "Changer le nom d'utilisateur",
     "revoke": "Déconnecter ses téléphones",
     "deactivate": "Désactiver le compte",
     "activate": "Réactiver le compte",
@@ -550,7 +557,8 @@
       "toggle": "Désactiver le compte de {{name}} ?",
       "toggleOn": "Réactiver le compte de {{name}} ?",
       "revoke": "Déconnecter les téléphones de {{name}} ?",
-      "password": "Nouveau mot de passe pour {{name}}"
+      "password": "Nouveau mot de passe pour {{name}}",
+      "username": "Nom d'utilisateur de {{name}}"
     },
     "confirmBody": {
       "toggle": "La personne ne pourra plus se connecter et ses téléphones seront déconnectés.",
@@ -563,23 +571,25 @@
       "forbidden": "Seul le patron gère les comptes.",
       "field_name": "Le nom doit faire au moins 2 caractères.",
       "field_phone": "Numéro de téléphone invalide.",
-      "field_password": "Le mot de passe doit faire au moins 8 caractères.",
-      "unknown": "Une erreur est survenue. Réessayez."
-    }
+      "unknown": "Une erreur est survenue. Réessayez.",
+      "username_taken": "Ce nom d'utilisateur est déjà pris. Ajoutez un chiffre ou l'initiale du prénom.",
+      "invalid_username": "Nom d'utilisateur invalide : 3 à 32 caractères, lettres sans accent, chiffres, point, tiret ou souligné, avec au moins une lettre.",
+      "field_username": "Nom d'utilisateur invalide : 3 à 32 caractères, lettres sans accent, chiffres, point, tiret ou souligné, avec au moins une lettre."
+    },
+    "locked": "Compte bloqué jusqu'à {{time}} après trop de mots de passe faux. Donnez-lui un nouveau mot de passe pour le débloquer tout de suite."
   },
   "forgot": {
     "title": "Mot de passe oublié",
-    "intro": "Indiquez votre numéro. Si un compte existe, vous recevrez un code à 6 chiffres.",
+    "intro": "Indiquez votre nom d'utilisateur. Si le compte existe, un code à 6 chiffres part vers le numéro de téléphone enregistré sur ce compte.",
     "channel": "Recevoir le code par",
     "channels": {
       "whatsapp": "WhatsApp",
       "sms": "SMS"
     },
     "send": "Recevoir le code",
-    "sent": "Si ce numéro a un compte, un code vient de partir. Il est valable {{minutes}} minutes.",
+    "sent": "Si ce compte existe, un code vient de partir vers son numéro. Il est valable {{minutes}} minutes.",
     "code": "Code reçu (6 chiffres)",
     "newPassword": "Nouveau mot de passe",
-    "passwordHint": "8 caractères au moins.",
     "save": "Changer le mot de passe",
     "resend": "Demander un nouveau code",
     "backToLogin": "Retour à la connexion",
@@ -589,9 +599,8 @@
       "too_many_attempts": "Trop d'essais avec ce code. Demandez un nouveau code.",
       "otp_unavailable": "L'envoi de codes n'est pas encore en service. Demandez au patron de changer votre mot de passe.",
       "rate_limited": "Trop de demandes. Attendez quelques minutes puis réessayez.",
-      "validation": "Vérifiez le numéro, le code et le mot de passe.",
+      "validation": "Vérifiez le nom d'utilisateur, le code et le mot de passe.",
       "code_format": "Le code fait 6 chiffres.",
-      "password_short": "Le mot de passe doit faire 8 caractères au moins.",
       "network": "Pas de réseau. Cette démarche a besoin d'Internet.",
       "unknown": "Impossible pour le moment. Réessayez."
     }
@@ -1088,6 +1097,20 @@
       "offline": "Reconnectez-vous puis rechargez la page.",
       "unknownTitle": "Page indisponible",
       "unknown": "Réessayez dans quelques minutes."
+    }
+  },
+  "password": {
+    "rule": "10 caractères au moins, avec des lettres et des chiffres. Pas votre nom d'utilisateur ni votre numéro.",
+    "changeTitle": "Choisissez un nouveau mot de passe",
+    "changeIntro": "Votre mot de passe ne suit plus la règle de sécurité. Choisissez-en un nouveau pour continuer. Vos saisies restent sur le téléphone.",
+    "changeSubmit": "Enregistrer et continuer",
+    "errors": {
+      "password_too_short": "Le mot de passe doit faire 10 caractères au moins.",
+      "password_needs_letter_and_digit": "Mettez au moins une lettre et au moins un chiffre.",
+      "password_too_common": "Ce mot de passe est trop facile à deviner. Choisissez-en un autre.",
+      "password_contains_identity": "Le mot de passe ne doit contenir ni le nom d'utilisateur ni le numéro de téléphone.",
+      "password_unchanged": "Choisissez un mot de passe différent de l'ancien.",
+      "invalid_current_password": "L'ancien mot de passe est incorrect. Reconnectez-vous."
     }
   }
 }

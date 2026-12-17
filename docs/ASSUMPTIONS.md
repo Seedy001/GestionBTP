@@ -84,8 +84,9 @@ dans les réglages sans être utilisés.
     `sync_mutations.client_timestamp`.
 18. **Montants en `BIGINT`**, convertis en nombres JavaScript (exacts jusqu'à 9 × 10¹⁵ FCFA).
 19. **Espaces insécables** dans les montants (« 1 250 000 FCFA ») pour éviter les coupures de ligne.
-20. **Téléphone = identifiant unique sur toute la plateforme.** Une personne ne peut pas avoir
-    un compte dans deux entreprises avec le même numéro.
+20. **Téléphone = identifiant unique sur toute la plateforme.** Remplacée à l'étape 9 : on se
+    connecte avec un nom d'utilisateur (n° 80). Le numéro reste unique (un compte par numéro),
+    comme contact et pour le code « mot de passe oublié ».
 21. **Table `project_workers`** ajoutée au modèle demandé : nécessaire pour savoir quels ouvriers
     afficher sur le pointage d'un chantier.
 22. **Références vers les photos sans clé étrangère** : l'enregistrement métier ne doit pas
@@ -96,8 +97,8 @@ dans les réglages sans être utilisés.
     WebAssembly), car le binaire n'était pas téléchargeable depuis l'environnement de
     développement. Son contenu est identique à celui de `prisma migrate dev`.
 
-25. **Limites de débit (étape 1).** Connexion : 10 essais par minute par numéro **et** adresse
-    IP (plusieurs ouvriers derrière la même box ne se bloquent pas entre eux). Renouvellement de
+25. **Limites de débit (étape 1).** Connexion : 10 essais par minute par nom d'utilisateur
+    (numéro avant l'étape 9) **et** adresse IP, plus le blocage du compte de l'étape 9 (n° 84) (plusieurs ouvriers derrière la même box ne se bloquent pas entre eux). Renouvellement de
     session : 10 par minute, comptés par jeton, donc par appareil. Inscription : par adresse IP. Les limites
     sont gardées en mémoire du serveur : avec plusieurs serveurs, il faudra un stockage partagé
     (Redis) — à prévoir à l'étape 6.
@@ -170,7 +171,8 @@ l'inspection du travail.
 
 41. **Mot de passe oublié.** Code à 6 chiffres envoyé par SMS ou WhatsApp, valable 10 minutes,
     5 essais au plus, un code à la fois, 60 secondes entre deux demandes et 5 par heure et par
-    compte. Le serveur répond de la même façon que le numéro existe ou non. Le code est gardé
+    compte. Le serveur répond de la même façon que le compte existe ou non (depuis l'étape 9, on
+    donne son nom d'utilisateur, n° 85). Le code est gardé
     haché (HMAC). Un changement réussi ferme toutes les sessions du compte. Demandes, blocages
     et changements sont tracés dans le journal d'audit.
 42. **Fournisseur SMS / WhatsApp.** L'envoi passe par une interface (`OtpSender`). Seuls deux
@@ -324,6 +326,50 @@ Mode d'emploi complet : [EXPLOITATION.md](EXPLOITATION.md).
     de chantier ne peut pas les choisir.
 79. **Visites et débit** : la date de la dernière visite d'un lien est notée au plus une fois
     par heure ; les adresses publiques acceptent 60 appels par minute.
+
+## Choix de l'étape 9 (connexion et mot de passe) — DÉCISION, sauf n° 82 À VALIDER
+
+Décision de Metsan, 17 décembre 2026 : le wolof et « un même numéro dans plusieurs
+entreprises » sont retirés. Chaque employé se connecte avec son propre nom d'utilisateur, car
+un numéro de téléphone est facile à deviner ; et le mot de passe doit suivre une règle.
+
+80. **Nom d'utilisateur.** 3 à 32 caractères : lettres sans accent, chiffres, point, tiret ou
+    souligné, avec au moins une lettre (un numéro de téléphone n'est donc pas accepté).
+    Unique sur toute la plateforme, sans tenir compte des majuscules (gardé en minuscules).
+    Le patron le choisit à la création du compte (« prénom.nom » proposé) et peut le changer
+    dans Comptes. Le numéro de téléphone reste sur le compte, unique, comme contact.
+81. **Comptes existants.** La migration donne à chacun « prénom.nom » sans accent ni espace ;
+    si le nom est déjà pris, un chiffre est ajouté (`moussa.diop2`) ; un nom trop court devient
+    `utilisateur`, et un compte effacé `efface-<id>`. Les téléphones déjà connectés le restent.
+    Le patron voit le nom de chacun dans Comptes et le leur donne ; chacun le voit aussi dans
+    « Plus ».
+82. **Règle du mot de passe — À VALIDER (Metsan).** 10 caractères au moins, au moins une lettre
+    et au moins un chiffre ; refusé s'il fait partie d'une liste d'une trentaine de mots de
+    passe très courants (`azerty1234`, `senegal123`, `chantier1234`…) ou n'est qu'un caractère
+    répété, ou s'il contient le nom d'utilisateur ou le numéro de téléphone. Pas de majuscule
+    ni de symbole obligatoire, pour rester facile à taper sur un téléphone de chantier. La même
+    règle s'applique partout : création d'un compte, changement par le patron, mot de passe
+    oublié, inscription, script de l'exploitant. Le téléphone dit précisément ce qui manque.
+83. **Ancien mot de passe hors règle.** Le compte continue de marcher. À la prochaine connexion
+    (en ligne), le serveur voit que le mot de passe tapé ne suit pas la règle et ouvre une
+    session réduite : elle ne sert qu'à choisir un nouveau mot de passe (toute autre demande est
+    refusée, `password_change_required`). Le téléphone affiche « Choisissez un nouveau mot de
+    passe » avant d'entrer. Un téléphone déjà connecté garde sa session et continue de marcher
+    hors ligne ; les saisies en attente restent sur le téléphone et partent après le
+    changement. Abandonner ferme cette session réduite.
+84. **Blocage du compte.** 5 mots de passe faux de suite, de n'importe quel téléphone ou adresse,
+    bloquent le compte 15 minutes ; pendant ce temps même le bon mot de passe est refusé, avec
+    le nombre de minutes restantes. Une connexion réussie remet le compteur à zéro. Un nom
+    inconnu ne bloque rien. Le patron voit « Compte bloqué jusqu'à … » dans Comptes ; un
+    nouveau mot de passe (donné par lui ou par « mot de passe oublié ») débloque tout de suite.
+    Contrepartie acceptée : quelqu'un qui connaît un nom d'utilisateur peut bloquer ce compte
+    15 minutes ; les téléphones déjà connectés ne sont pas touchés et continuent de travailler.
+    Chaque blocage est tracé dans le journal d'audit (`user.locked`).
+85. **Mot de passe oublié par nom d'utilisateur.** On donne son nom d'utilisateur ; le code part
+    vers le numéro enregistré sur le compte. Un nouveau mot de passe refusé par la règle ne
+    consomme pas le code. Un changement réussi débloque le compte.
+86. **Création d'une entreprise.** Le script de l'exploitant demande `--utilisateur` pour le
+    patron, et l'inscription (`POST /auth/register`) un nom d'utilisateur.
 
 ## Limites connues de la Phase 0
 

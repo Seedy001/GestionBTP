@@ -1,4 +1,11 @@
-import { type Role, type UserSummary, ROLES, createUserRequestSchema } from '@chantier/shared';
+import {
+  type Role,
+  type UserSummary,
+  ROLES,
+  createUserRequestSchema,
+  suggestUsername,
+  usernameSchema,
+} from '@chantier/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -7,6 +14,7 @@ import {
   KeyRound,
   LogOut,
   Plus,
+  AtSign,
   UserCheck,
   UserX,
 } from 'lucide-react';
@@ -17,6 +25,7 @@ import { Alert, SelectField, TextField } from '../../components/form';
 import { Button, Card, ConfirmDialog, PageTitle } from '../../components/ui';
 import { apiGet, apiSend, errorCode } from '../../lib/api';
 import { useOnline, useSession } from '../../sync/hooks';
+import { isPasswordCode, passwordRuleError } from '../auth/passwordRule';
 import { downloadPersonalData } from '../privacy/privacyApi';
 
 /** Rôles proposés à la création d'un compte (le client « viewer » arrivera avec ses rapports, Phase 6). */
@@ -26,6 +35,7 @@ type PendingAction =
   | { kind: 'toggle'; user: UserSummary }
   | { kind: 'revoke'; user: UserSummary }
   | { kind: 'password'; user: UserSummary }
+  | { kind: 'username'; user: UserSummary }
   | { kind: 'erase'; user: UserSummary };
 
 /** Comptes de l'entreprise : réservé au patron, en ligne uniquement. */
@@ -37,6 +47,8 @@ export function AccountsPage() {
   const [creating, setCreating] = useState(false);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [newPassword, setNewPassword] = useState('');
+  const [newUsername, setNewUsername] = useState('');
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
 
   const users = useQuery({
@@ -47,7 +59,15 @@ export function AccountsPage() {
 
   const errorText = (error: unknown) => {
     const code = errorCode(error);
+    if (isPasswordCode(code)) return t(`password.errors.${code}`);
     return t(`accounts.errors.${code}`, { defaultValue: t('accounts.errors.unknown') });
+  };
+
+  const closeDialog = () => {
+    setPending(null);
+    setNewPassword('');
+    setNewUsername('');
+    setDialogError(null);
   };
 
   const update = useMutation({
@@ -99,7 +119,21 @@ export function AccountsPage() {
   const confirm = () => {
     if (!pending) return;
     const { kind, user } = pending;
+    if (kind === 'password') {
+      const problem = passwordRuleError(t, newPassword, user);
+      if (problem) {
+        setDialogError(problem);
+        return;
+      }
+    }
+    if (kind === 'username') {
+      if (!usernameSchema.safeParse(newUsername).success) {
+        setDialogError(t('accounts.errors.invalid_username'));
+        return;
+      }
+    }
     setPending(null);
+    setDialogError(null);
     setMessage(null);
     if (kind === 'toggle') update.mutate({ id: user.id, body: { active: !user.active } });
     if (kind === 'revoke') revoke.mutate(user.id);
@@ -107,6 +141,10 @@ export function AccountsPage() {
     if (kind === 'password') {
       update.mutate({ id: user.id, body: { password: newPassword } });
       setNewPassword('');
+    }
+    if (kind === 'username') {
+      update.mutate({ id: user.id, body: { username: newUsername } });
+      setNewUsername('');
     }
   };
 
@@ -153,7 +191,20 @@ export function AccountsPage() {
                         </span>
                       )}
                     </div>
+                    <p className="text-base font-semibold">
+                      {t('accounts.usernameLine', { username: account.username })}
+                    </p>
                     <p className="text-base text-ink-soft">{account.phone}</p>
+                    {account.lockedUntil && (
+                      <Alert tone="warn">
+                        {t('accounts.locked', {
+                          time: new Date(account.lockedUntil).toLocaleTimeString('fr-FR', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          }),
+                        })}
+                      </Alert>
+                    )}
                     <div className="mt-3">
                       <SelectField
                         label={t('accounts.role')}
@@ -179,6 +230,16 @@ export function AccountsPage() {
                         onClick={() => setPending({ kind: 'password', user: account })}
                       >
                         {t('accounts.setPassword')}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        icon={AtSign}
+                        onClick={() => {
+                          setNewUsername(account.username);
+                          setPending({ kind: 'username', user: account });
+                        }}
+                      >
+                        {t('accounts.setUsername')}
                       </Button>
                       <Button
                         variant="secondary"
@@ -243,23 +304,30 @@ export function AccountsPage() {
           )}
           confirmLabel={t('common.confirm')}
           cancelLabel={t('common.cancel')}
-          onConfirm={() => {
-            if (pending.kind === 'password' && newPassword.length < 8) return;
-            confirm();
-          }}
-          onCancel={() => {
-            setPending(null);
-            setNewPassword('');
-          }}
+          onConfirm={confirm}
+          onCancel={closeDialog}
         >
           {pending.kind === 'password' ? (
             <TextField
               label={t('accounts.newPassword')}
               hint={t('accounts.passwordHint')}
+              error={dialogError}
               type="text"
               autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
+            />
+          ) : pending.kind === 'username' ? (
+            <TextField
+              label={t('accounts.username')}
+              hint={t('accounts.usernameHint')}
+              error={dialogError}
+              type="text"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={newUsername}
+              onChange={(e) => setNewUsername(e.target.value)}
             />
           ) : (
             <p>{t(`accounts.confirmBody.${pending.kind}`)}</p>
@@ -273,7 +341,10 @@ export function AccountsPage() {
 function CreateUserForm({ onDone }: { onDone: (created: UserSummary | null) => void }) {
   const { t } = useTranslation();
   const [name, setName] = useState('');
+  /** `null` : le nom d'utilisateur suit le nom saisi ; sinon, la valeur choisie à la main. */
+  const [username, setUsername] = useState<string | null>(null);
   const [phone, setPhone] = useState('');
+  const shownUsername = username ?? (name.trim() ? suggestUsername(name) : '');
   const [role, setRole] = useState<Role>('foreman');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -283,19 +354,38 @@ function CreateUserForm({ onDone }: { onDone: (created: UserSummary | null) => v
     onSuccess: (result) => onDone(result.user),
     onError: (err) => {
       const code = errorCode(err);
-      setError(t(`accounts.errors.${code}`, { defaultValue: t('accounts.errors.unknown') }));
+      setError(
+        isPasswordCode(code)
+          ? t(`password.errors.${code}`)
+          : t(`accounts.errors.${code}`, { defaultValue: t('accounts.errors.unknown') }),
+      );
     },
   });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setError(null);
-    const parsed = createUserRequestSchema.safeParse({ name, phone, role, password });
+    const parsed = createUserRequestSchema.safeParse({
+      name,
+      username: shownUsername,
+      phone,
+      role,
+      password,
+    });
     if (!parsed.success) {
       const field = parsed.error.issues[0]?.path[0];
       setError(
-        t(`accounts.errors.field_${String(field)}`, { defaultValue: t('accounts.errors.unknown') }),
+        field === 'password'
+          ? passwordRuleError(t, password)
+          : t(`accounts.errors.field_${String(field)}`, {
+              defaultValue: t('accounts.errors.unknown'),
+            }),
       );
+      return;
+    }
+    const identityProblem = passwordRuleError(t, password, parsed.data);
+    if (identityProblem) {
+      setError(identityProblem);
       return;
     }
     create.mutate(parsed.data);
@@ -310,6 +400,15 @@ function CreateUserForm({ onDone }: { onDone: (created: UserSummary | null) => v
             label={t('accounts.name')}
             value={name}
             onChange={(e) => setName(e.target.value)}
+          />
+          <TextField
+            label={t('accounts.username')}
+            hint={t('accounts.usernameHint')}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            value={shownUsername}
+            onChange={(e) => setUsername(e.target.value)}
           />
           <TextField
             label={t('accounts.phone')}

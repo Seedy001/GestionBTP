@@ -1,15 +1,24 @@
 import type { Role } from '@chantier/shared';
 import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
-import { forbidden, unauthorized } from '../lib/errors';
+import { AppError, forbidden, unauthorized } from '../lib/errors';
 import { verifyAccessToken } from '../lib/tokens';
 
 export interface AuthContext {
   userId: string;
   companyId: string;
   role: Role;
+  /** Session (appareil) de la requête. */
+  sessionId: string;
 }
 
 declare module 'fastify' {
+  interface FastifyContextConfig {
+    /**
+     * Route ouverte à une session limitée au changement de mot de passe (mot de passe saisi
+     * hors de la règle) : changement lui-même, profil et déconnexion.
+     */
+    allowPasswordChange?: boolean;
+  }
   interface FastifyRequest {
     auth: AuthContext | null;
   }
@@ -52,6 +61,7 @@ export async function authPlugin(app: FastifyInstance): Promise<void> {
     const session = await app.prisma.refreshToken.findFirst({
       where: { id: claims.sessionId, userId: claims.userId, revokedAt: null },
       select: {
+        passwordChangeRequired: true,
         user: {
           select: {
             id: true,
@@ -69,9 +79,20 @@ export async function authPlugin(app: FastifyInstance): Promise<void> {
       throw unauthorized('session_expired');
     }
 
+    // Session ouverte avec un mot de passe hors de la règle : rien d'autre que le changement.
+    // 403 et non 401 : le téléphone garde sa session et sa file d'attente, sans rien perdre.
+    if (session?.passwordChangeRequired && !request.routeOptions.config.allowPasswordChange) {
+      throw new AppError(403, 'password_change_required');
+    }
+
     // `companyId` vient toujours du compte, jamais du corps de la requête :
     // c'est la base de l'isolation entre entreprises.
-    request.auth = { userId: user.id, companyId: user.companyId, role: user.role };
+    request.auth = {
+      userId: user.id,
+      companyId: user.companyId,
+      role: user.role,
+      sessionId: claims.sessionId,
+    };
   };
 
   app.decorate('authenticate', authenticate);

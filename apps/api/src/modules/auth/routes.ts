@@ -2,11 +2,15 @@ import {
   type AuthResponse,
   type SessionCompany,
   type SessionUser,
+  LOGIN_LOCK_MINUTES,
+  LOGIN_MAX_FAILURES,
   OTP_MAX_ATTEMPTS,
   OTP_TTL_MINUTES,
   loginRequestSchema,
-  normalizePhone,
+  normalizeUsername,
+  passwordChangeRequestSchema,
   passwordForgotRequestSchema,
+  passwordProblem,
   passwordResetRequestSchema,
   refreshRequestSchema,
   registerRequestSchema,
@@ -23,6 +27,7 @@ import {
 } from '../../lib/cookies';
 import { hmac, numericCode, randomToken, sameHash, sha256 } from '../../lib/crypto';
 import { AppError, badRequest, conflict, forbidden, unauthorized } from '../../lib/errors';
+import type { Prisma } from '../../db';
 import { hashPassword, verifyDummyPassword, verifyPassword } from '../../lib/passwords';
 import { signAccessToken } from '../../lib/tokens';
 import { readPayrollRules } from '../../lib/payroll-rules';
@@ -33,6 +38,7 @@ interface UserRecord {
   id: string;
   companyId: string;
   name: string;
+  username: string;
   phone: string;
   role: SessionUser['role'];
   privacyNoticeVersion?: string | null;
@@ -55,6 +61,7 @@ export function toSessionUser(user: UserRecord): SessionUser {
   return {
     id: user.id,
     name: user.name,
+    username: user.username,
     phone: user.phone,
     role: user.role,
     privacyNoticeVersion: user.privacyNoticeVersion ?? null,
@@ -80,6 +87,29 @@ export function toSessionCompany(company: CompanyRecord): SessionCompany {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Compte bloqué : 429, avec la durée restante en minutes (arrondie au-dessus). */
+function lockedError(until: Date): AppError {
+  const minutes = Math.max(1, Math.ceil((until.getTime() - Date.now()) / 60_000));
+  return new AppError(429, 'account_locked', `retry_in_minutes:${minutes}`);
+}
+
+/** Vérifie que le nom d'utilisateur et le numéro ne servent pas déjà à un autre compte. */
+export async function assertAccountFree(
+  db: Pick<Db, 'user'>,
+  input: { username: string; phone: string },
+  exceptUserId?: string,
+): Promise<void> {
+  const others = await db.user.findMany({
+    where: {
+      OR: [{ username: input.username }, { phone: input.phone }],
+      ...(exceptUserId ? { NOT: { id: exceptUserId } } : {}),
+    },
+    select: { username: true, phone: true },
+  });
+  if (others.some((o) => o.username === input.username)) throw conflict('username_taken');
+  if (others.some((o) => o.phone === input.phone)) throw conflict('phone_taken');
+}
+
 export async function authRoutes(app: FastifyInstance): Promise<void> {
   const { prisma, env } = app;
 
@@ -99,12 +129,40 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   const presentedRefreshToken = (request: FastifyRequest): string | null =>
     readCookie(request, SESSION_COOKIE) || bodyField(request, 'refreshToken');
 
+  /**
+   * Compte un mot de passe faux. Au LOGIN_MAX_FAILURES-ième à la suite, le compte est bloqué
+   * LOGIN_LOCK_MINUTES minutes (et le compteur repart de zéro). Renvoie la fin du blocage, s'il
+   * vient d'être posé. Incrément en base : deux essais simultanés comptent bien pour deux.
+   */
+  async function recordFailedLogin(userId: string, companyId: string): Promise<Date | null> {
+    return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const { failedLogins } = await tx.user.update({
+        where: { id: userId },
+        data: { failedLogins: { increment: 1 } },
+        select: { failedLogins: true },
+      });
+      if (failedLogins < LOGIN_MAX_FAILURES) return null;
+      const lockedUntil = new Date(Date.now() + LOGIN_LOCK_MINUTES * 60_000);
+      await tx.user.update({ where: { id: userId }, data: { failedLogins: 0, lockedUntil } });
+      await audit(tx, {
+        companyId,
+        userId,
+        action: 'user.locked',
+        entity: 'user',
+        entityId: userId,
+        after: { minutes: LOGIN_LOCK_MINUTES },
+      });
+      return lockedUntil;
+    });
+  }
+
   /** Ouvre une session pour un appareil : une seule session active par (utilisateur, appareil). */
   async function openSession(
     db: Db,
     user: UserRecord,
     company: CompanyRecord,
     deviceId: string,
+    passwordChangeRequired = false,
   ): Promise<{ response: AuthResponse; refreshToken: string }> {
     await db.refreshToken.updateMany({
       where: { userId: user.id, deviceId, revokedAt: null },
@@ -120,6 +178,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         tokenHash: sha256(refreshToken),
         deviceId,
         expiresAt: refreshExpiry(),
+        passwordChangeRequired,
       },
     });
     const response: AuthResponse = {
@@ -131,6 +190,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       expiresIn: env.ACCESS_TOKEN_TTL_SECONDS,
       user: toSessionUser(user),
       company: toSessionCompany(company),
+      ...(passwordChangeRequired ? { passwordChangeRequired: true } : {}),
     };
     return { response, refreshToken };
   }
@@ -148,16 +208,20 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     config: { rateLimit: { max: app.loginRateLimit, timeWindow: '1 minute' } },
   };
 
-  /** Connexion : par numéro ET adresse IP (deux personnes derrière la même IP ne se gênent pas). */
+  /**
+   * Connexion : par nom d'utilisateur ET adresse IP (deux personnes derrière la même IP ne se
+   * gênent pas). Cette limite ralentit seulement : changer d'adresse IP la contourne. La vraie
+   * protection est le blocage du compte après LOGIN_MAX_FAILURES mots de passe faux.
+   */
   const loginLimit = {
     config: {
       rateLimit: {
         max: app.loginRateLimit,
         timeWindow: '1 minute',
-        // Après lecture du corps de la requête, pour connaître le numéro.
+        // Après lecture du corps de la requête, pour connaître le nom d'utilisateur.
         hook: 'preHandler' as const,
         keyGenerator: (request: FastifyRequest) =>
-          `login:${normalizePhone(bodyField(request, 'phone') ?? '')}:${request.ip}`,
+          `login:${normalizeUsername(bodyField(request, 'username') ?? '')}:${request.ip}`,
       },
     },
   };
@@ -182,14 +246,16 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     if (!env.ALLOW_REGISTRATION) throw forbidden('registration_disabled');
     const body = registerRequestSchema.parse(request.body);
 
-    const existing = await prisma.user.findUnique({ where: { phone: body.phone } });
-    if (existing) throw conflict('phone_taken');
+    const problem = passwordProblem(body.password, body);
+    if (problem) throw badRequest(problem);
+    await assertAccountFree(prisma, body);
 
     const passwordHash = await hashPassword(body.password);
     const session = await prisma.$transaction(async (tx) => {
       const { company, user } = await createCompanyWithOwner(tx, {
         companyName: body.companyName,
         ownerName: body.ownerName,
+        username: body.username,
         phone: body.phone,
         passwordHash,
         deviceId: body.deviceId,
@@ -205,18 +271,40 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const body = loginRequestSchema.parse(request.body);
 
     const user = await prisma.user.findUnique({
-      where: { phone: body.phone },
+      where: { username: body.username },
       include: { company: true },
     });
     const usable = user && user.active && !user.deletedAt && !user.company.deletedAt;
+
+    // Compte bloqué : le mot de passe n'est même pas vérifié, pour que les essais en série ne
+    // servent à rien tant que le blocage dure.
+    if (usable && user.lockedUntil && user.lockedUntil > new Date()) {
+      await verifyDummyPassword(body.password);
+      throw lockedError(user.lockedUntil);
+    }
+
     const passwordOk = usable
       ? await verifyPassword(user.passwordHash, body.password)
       : await verifyDummyPassword(body.password);
 
-    // Même réponse que le numéro soit inconnu, le compte désactivé ou le mot de passe faux.
+    if (usable && !passwordOk) {
+      const lockedUntil = await recordFailedLogin(user.id, user.companyId);
+      if (lockedUntil) throw lockedError(lockedUntil);
+    }
+    // Même réponse que le nom soit inconnu, le compte désactivé ou le mot de passe faux.
     if (!usable || !passwordOk) throw unauthorized('invalid_credentials');
 
-    const session = await openSession(prisma, user, user.company, body.deviceId);
+    if (user.failedLogins > 0 || user.lockedUntil) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { failedLogins: 0, lockedUntil: null },
+      });
+    }
+
+    // Mot de passe juste mais hors de la règle de l'étape 9 (compte plus ancien) : la session
+    // ouverte ne sert qu'à en choisir un nouveau.
+    const weak = passwordProblem(body.password, user) !== null;
+    const session = await openSession(prisma, user, user.company, body.deviceId, weak);
     giveSessionCookie(reply, session.refreshToken);
     return session.response;
   });
@@ -263,6 +351,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       expiresIn: env.ACCESS_TOKEN_TTL_SECONDS,
       user: toSessionUser(user),
       company: toSessionCompany(user.company),
+      ...(session.passwordChangeRequired ? { passwordChangeRequired: true } : {}),
     };
     // Repose le cookie : son expiration suit celle, glissante, de la session.
     giveSessionCookie(reply, refreshToken);
@@ -281,20 +370,65 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     return reply.status(204).send();
   });
 
-  app.get('/me', { preHandler: app.authenticate }, async (request) => {
-    const auth = getAuth(request);
-    const user = await prisma.user.findUniqueOrThrow({
-      where: { id: auth.userId },
-      include: { company: true },
-    });
-    return { user: toSessionUser(user), company: toSessionCompany(user.company) };
-  });
+  app.get(
+    '/me',
+    { preHandler: app.authenticate, config: { allowPasswordChange: true } },
+    async (request) => {
+      const auth = getAuth(request);
+      const user = await prisma.user.findUniqueOrThrow({
+        where: { id: auth.userId },
+        include: { company: true },
+      });
+      return { user: toSessionUser(user), company: toSessionCompany(user.company) };
+    },
+  );
+
+  /**
+   * Changement de son propre mot de passe, avec l'actuel. Seule route ouverte à une session
+   * limitée : une fois le nouveau mot de passe choisi, la session devient normale. Les autres
+   * appareils du compte restent connectés (leurs saisies hors ligne ne sont pas bloquées).
+   */
+  app.post(
+    '/password/change',
+    { preHandler: app.authenticate, config: { allowPasswordChange: true } },
+    async (request) => {
+      const auth = getAuth(request);
+      const body = passwordChangeRequestSchema.parse(request.body);
+      const user = await prisma.user.findUniqueOrThrow({ where: { id: auth.userId } });
+      if (!(await verifyPassword(user.passwordHash, body.currentPassword))) {
+        throw badRequest('invalid_current_password');
+      }
+      const problem = passwordProblem(body.password, user);
+      if (problem) throw badRequest(problem);
+      if (body.password === body.currentPassword) throw badRequest('password_unchanged');
+
+      const passwordHash = await hashPassword(body.password);
+      await prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: user.id },
+          data: { passwordHash, failedLogins: 0, lockedUntil: null, updatedAt: new Date() },
+        });
+        await tx.refreshToken.update({
+          where: { id: auth.sessionId },
+          data: { passwordChangeRequired: false },
+        });
+        await audit(tx, {
+          companyId: user.companyId,
+          userId: user.id,
+          action: 'password.changed',
+          entity: 'user',
+          entityId: user.id,
+        });
+      });
+      return { changed: true };
+    },
+  );
 
   // -------------------------------------------------------------------------
   // Mot de passe oublié : code à usage unique par SMS ou WhatsApp
   // -------------------------------------------------------------------------
 
-  /** Par numéro ET adresse IP, comme la connexion. */
+  /** Par nom d'utilisateur ET adresse IP, comme la connexion. */
   const otpLimit = (max: number) => ({
     config: {
       rateLimit: {
@@ -302,7 +436,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         timeWindow: '1 minute',
         hook: 'preHandler' as const,
         keyGenerator: (request: FastifyRequest) =>
-          `otp:${request.url}:${normalizePhone(bodyField(request, 'phone') ?? '')}:${request.ip}`,
+          `otp:${request.url}:${normalizeUsername(bodyField(request, 'username') ?? '')}:${request.ip}`,
       },
     },
   });
@@ -313,15 +447,15 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   const codeHash = (resetId: string, code: string) => hmac(`${resetId}:${code}`, env.JWT_SECRET);
 
   /**
-   * Demande d'un code. La réponse est TOUJOURS la même, que le numéro ait un compte ou non
-   * (on ne révèle pas quels numéros sont inscrits). Rien n'est envoyé si aucun fournisseur
+   * Demande d'un code, envoyé au numéro enregistré sur le compte. La réponse est TOUJOURS la
+   * même, que le nom d'utilisateur existe ou non (on ne révèle pas quels comptes existent). Rien n'est envoyé si aucun fournisseur
    * n'est configuré : le patron remet alors le mot de passe depuis l'écran Comptes.
    */
   app.post('/password/forgot', otpLimit(5), async (request, reply) => {
     const body = passwordForgotRequestSchema.parse(request.body);
     if (!app.otpSender.available) throw new AppError(503, 'otp_unavailable');
 
-    const user = await prisma.user.findUnique({ where: { phone: body.phone } });
+    const user = await prisma.user.findUnique({ where: { username: body.username } });
     if (user && user.active && !user.deletedAt) {
       const now = Date.now();
       const recent = await prisma.passwordReset.findMany({
@@ -372,7 +506,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   /** Nouveau mot de passe avec le code reçu. Toutes les sessions du compte sont fermées. */
   app.post('/password/reset', otpLimit(10), async (request) => {
     const body = passwordResetRequestSchema.parse(request.body);
-    const user = await prisma.user.findUnique({ where: { phone: body.phone } });
+    const user = await prisma.user.findUnique({ where: { username: body.username } });
     const reset =
       user && user.active && !user.deletedAt
         ? await prisma.passwordReset.findFirst({
@@ -404,6 +538,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       throw badRequest(attempts >= OTP_MAX_ATTEMPTS ? 'too_many_attempts' : 'invalid_code');
     }
 
+    const problem = passwordProblem(body.password, user);
+    if (problem) throw badRequest(problem);
+
     const passwordHash = await hashPassword(body.password);
     await prisma.$transaction(async (tx) => {
       // Usage unique : la ligne n'est marquée utilisée que si elle ne l'était pas encore.
@@ -412,9 +549,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         data: { usedAt: new Date() },
       });
       if (claimed.count === 0) throw badRequest('invalid_code');
+      // Le nouveau mot de passe lève aussi un blocage pour mots de passe faux.
       await tx.user.update({
         where: { id: user.id },
-        data: { passwordHash, updatedAt: new Date() },
+        data: { passwordHash, failedLogins: 0, lockedUntil: null, updatedAt: new Date() },
       });
       await tx.refreshToken.updateMany({
         where: { userId: user.id, revokedAt: null },

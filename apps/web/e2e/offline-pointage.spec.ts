@@ -7,13 +7,13 @@ import { todayInDakar } from '@chantier/shared';
  *   tout est synchronisé sans doublon ».
  */
 
-const FOREMAN = { phone: '77 000 00 03', password: 'chantier2026' };
-const MANAGER = { phone: '+221770000002', password: 'chantier2026' };
+const FOREMAN = { username: 'amadou.sy', password: 'chantier2026' };
+const MANAGER = { username: 'babacar.gueye', password: 'chantier2026' };
 const SITE_WORKERS = 8; // ouvriers du chantier « Immeuble R+2 – Mermoz » dans les données de démo
 
 async function login(page: Page) {
   await page.goto('/');
-  await page.getByLabel('Numéro de téléphone').fill(FOREMAN.phone);
+  await page.getByLabel("Nom d'utilisateur").fill(FOREMAN.username);
   await page.getByLabel('Mot de passe', { exact: true }).fill(FOREMAN.password);
   await page.getByRole('button', { name: 'Se connecter' }).click();
   // La note sur les données personnelles s'affiche tant que ce compte ne l'a pas lue (une seule

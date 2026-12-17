@@ -1,4 +1,4 @@
-import { type OtpChannel, OTP_TTL_MINUTES, passwordSchema, phoneSchema } from '@chantier/shared';
+import { type OtpChannel, OTP_TTL_MINUTES } from '@chantier/shared';
 import { TransportError } from '@chantier/sync-client';
 import { useMutation } from '@tanstack/react-query';
 import { ArrowLeft, KeyRound, Send } from 'lucide-react';
@@ -8,6 +8,7 @@ import { Alert, SelectField, TextField } from '../../components/form';
 import { Button } from '../../components/ui';
 import { session } from '../../sync/runtime';
 import { ApiRequestError } from '../../sync/session';
+import { isPasswordCode, passwordRuleError } from './passwordRule';
 
 /** Codes d'erreur traduits ; les autres affichent le message générique. */
 const KNOWN = [
@@ -23,16 +24,20 @@ function errorText(t: (key: string) => string, error: unknown): string {
   if (error instanceof ApiRequestError && (KNOWN as readonly string[]).includes(error.code)) {
     return t(`forgot.errors.${error.code}`);
   }
+  if (error instanceof ApiRequestError && isPasswordCode(error.code)) {
+    return t(`password.errors.${error.code}`);
+  }
   return t('forgot.errors.unknown');
 }
 
 /**
  * Mot de passe oublié, en deux temps : demande d'un code (SMS ou WhatsApp), puis nouveau mot de
- * passe avec ce code. Le serveur répond de la même façon que le numéro existe ou non.
+ * passe avec ce code. Le code part vers le numéro enregistré sur le compte. Le serveur répond
+ * de la même façon que le nom d'utilisateur existe ou non.
  */
 export function ForgotPassword({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
   const { t } = useTranslation();
-  const [phone, setPhone] = useState('');
+  const [username, setUsername] = useState('');
   const [channel, setChannel] = useState<OtpChannel>('whatsapp');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
@@ -48,15 +53,15 @@ export function ForgotPassword({ onDone, onCancel }: { onDone: () => void; onCan
     onSuccess: onDone,
   });
 
-  const submitPhone = (event: FormEvent) => {
+  const submitUsername = (event: FormEvent) => {
     event.preventDefault();
-    const parsed = phoneSchema.safeParse(phone);
-    if (!parsed.success) {
-      setFieldError(t('login.errors.invalid_phone'));
+    const value = username.trim().toLowerCase();
+    if (!value) {
+      setFieldError(t('login.errors.required'));
       return;
     }
     setFieldError(null);
-    request.mutate(parsed.data);
+    request.mutate(value);
   };
 
   const submitReset = (event: FormEvent) => {
@@ -65,8 +70,9 @@ export function ForgotPassword({ onDone, onCancel }: { onDone: () => void; onCan
       setFieldError(t('forgot.errors.code_format'));
       return;
     }
-    if (!passwordSchema.safeParse(password).success) {
-      setFieldError(t('forgot.errors.password_short'));
+    const problem = passwordRuleError(t, password, { username: sentTo });
+    if (problem) {
+      setFieldError(problem);
       return;
     }
     setFieldError(null);
@@ -88,16 +94,18 @@ export function ForgotPassword({ onDone, onCancel }: { onDone: () => void; onCan
       </h2>
 
       {sentTo === null ? (
-        <form onSubmit={submitPhone} noValidate className="space-y-4">
+        <form onSubmit={submitUsername} noValidate className="space-y-4">
           <p className="text-base text-ink-soft">{t('forgot.intro')}</p>
           <TextField
-            label={t('login.phone')}
-            type="tel"
-            inputMode="tel"
+            label={t('login.username')}
+            type="text"
             autoComplete="username"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            hint={t('login.phoneHint')}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            hint={t('login.usernameHint')}
             error={fieldError}
           />
           <SelectField
@@ -130,7 +138,7 @@ export function ForgotPassword({ onDone, onCancel }: { onDone: () => void; onCan
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            hint={t('forgot.passwordHint')}
+            hint={t('password.rule')}
           />
           {fieldError && <Alert>{fieldError}</Alert>}
           {reset.error && <Alert>{errorText(t, reset.error)}</Alert>}
