@@ -49,3 +49,11 @@ export function isProjectScoped(role: Role): boolean {
 export function canValidateAttendance(role: Role): boolean {
   return role === 'owner' || role === 'manager';
 }
+
+/**
+ * Étape 7 : valider les relevés d'avancement, choisir les photos montrées au client et gérer
+ * les liens de lecture du client. Le bureau : patron et conducteur de travaux.
+ */
+export function canManageClientView(role: Role): boolean {
+  return role === 'owner' || role === 'manager';
+}

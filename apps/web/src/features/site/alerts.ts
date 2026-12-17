@@ -8,6 +8,7 @@ import {
   isDueSoon,
   isPunchItemOverdue,
   lotSchedule,
+  progressPoints,
 } from '@chantier/shared';
 import { stockLines } from '../stock/stockData';
 
@@ -54,9 +55,13 @@ export function siteAlerts(input: {
   const alerts: SiteAlert[] = [];
   for (const lot of input.lots) {
     if (lot.deletedAt) continue;
+    // Étape 7 : un lot suivi en quantités avance selon la quantité faite.
     const schedule = lotSchedule(
       lot,
-      input.entries.filter((e) => e.lotId === lot.id),
+      progressPoints(
+        lot,
+        input.entries.filter((e) => e.lotId === lot.id),
+      ),
       input.today,
       input.threshold,
     );

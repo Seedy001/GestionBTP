@@ -79,6 +79,16 @@ enum MaterialUnit {
   voyage
 }
 
+/// Unité d'un lot de travaux (étape 7) : mêmes noms que celles des matériaux.
+enum LotUnit {
+  m2
+  m3
+  ml
+  unite
+  kg
+  tonne
+}
+
 enum StockMovementType {
   entree
   sortie
@@ -199,6 +209,7 @@ model Company {
   syncMutations      SyncMutation[]
   publicHolidays     PublicHoliday[]
   passwordResets     PasswordReset[]
+  clientLinks        ClientLink[]
 
   @@map("companies")
 }
@@ -309,6 +320,7 @@ model Project {
   punchItems         PunchItem[]
   progressEntries    ProgressEntry[]
   materialRequests   MaterialRequest[]
+  clientLinks        ClientLink[]
 
   @@index([companyId, serverSeq])
   @@map("projects")
@@ -336,21 +348,26 @@ model ProjectMember {
 }
 
 model Lot {
-  id           String    @id @db.Uuid
-  companyId    String    @map("company_id") @db.Uuid
-  projectId    String    @map("project_id") @db.Uuid
-  name         String
+  id              String    @id @db.Uuid
+  companyId       String    @map("company_id") @db.Uuid
+  projectId       String    @map("project_id") @db.Uuid
+  name            String
   /// Montant du lot HT (FCFA).
-  amount       BigInt    @default(0)
+  amount          BigInt    @default(0)
   /// Ordre d'affichage.
-  position     Int       @default(0)
+  position        Int       @default(0)
   /// Poids dans l'avancement global du chantier.
-  weight       Decimal   @default(1) @db.Decimal(8, 3)
+  weight          Decimal   @default(1) @db.Decimal(8, 3)
   /**
    * Planning simple (étape 5) : dates prévues du lot. L'avancement vient des relevés.
    */
-  plannedStart DateTime? @map("planned_start") @db.Date
-  plannedEnd   DateTime? @map("planned_end") @db.Date
+  plannedStart    DateTime? @map("planned_start") @db.Date
+  plannedEnd      DateTime? @map("planned_end") @db.Date
+  /**
+   * Étape 7 : unité et quantité prévue. Avec les deux, l'avancement vient des quantités faites.
+   */
+  unit            LotUnit?
+  plannedQuantity Decimal?  @map("planned_quantity") @db.Decimal(14, 3)
 
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
@@ -731,6 +748,8 @@ model Photo {
   /// Clé de l'objet dans le stockage S3.
   storageKey      String?           @map("storage_key")
   uploadStatus    PhotoUploadStatus @default(en_attente) @map("upload_status")
+  /// Étape 7 : photo choisie par le bureau pour la page de lecture du client.
+  clientVisible   Boolean           @default(false) @map("client_visible")
   sizeBytes       Int?              @map("size_bytes")
   width           Int?
   height          Int?
@@ -755,17 +774,24 @@ model Photo {
 // ---------------------------------------------------------------------------
 
 model ProgressEntry {
-  id        String   @id @db.Uuid
-  companyId String   @map("company_id") @db.Uuid
+  id          String    @id @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
   /**
    * Chantier du lot (recopié : périmètre du chef de chantier, synchronisation).
    */
-  projectId String   @map("project_id") @db.Uuid
-  lotId     String   @map("lot_id") @db.Uuid
-  date      DateTime @db.Date
+  projectId   String    @map("project_id") @db.Uuid
+  lotId       String    @map("lot_id") @db.Uuid
+  date        DateTime  @db.Date
   /// Pourcentage d'avancement CUMULÉ du lot (0 à 100).
-  percent   Decimal  @db.Decimal(5, 2)
-  note      String?
+  percent     Decimal   @db.Decimal(5, 2)
+  /// Étape 7 : quantité faite CUMULÉE, dans l'unité du lot (fait foi si le lot a une quantité prévue).
+  quantity    Decimal?  @db.Decimal(14, 3)
+  note        String?
+  /// Deux relevés différents du même jour fusionnés : à vérifier avant validation.
+  needsReview Boolean   @default(false) @map("needs_review")
+  /// Validation par le bureau (patron, conducteur de travaux) : seul un relevé validé va au client.
+  validatedAt DateTime? @map("validated_at") @db.Timestamptz(3)
+  validatedBy String?   @map("validated_by") @db.Uuid
 
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
@@ -992,6 +1018,30 @@ model PunchItem {
 /// Journal d'audit des actions sensibles : qui, quoi, quand, avant / après.
 /// Table en ajout seul : aucune route ne modifie ni ne supprime ces lignes.
 /// Jour férié de l'entreprise (fêtes à date fixe ajoutées d'un coup, fêtes religieuses saisies).
+/**
+ * Lien de lecture d'un chantier pour le client (étape 7). Le client ne se connecte pas : il ouvre
+ * le lien. Seule l'empreinte du jeton est gardée ; le lien se retire à tout moment.
+ * Pas synchronisé : géré en ligne par le bureau.
+ */
+model ClientLink {
+  id           String    @id @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  projectId    String    @map("project_id") @db.Uuid
+  label        String
+  /// SHA-256 du jeton (hexadécimal).
+  tokenHash    String    @unique @map("token_hash")
+  lastViewedAt DateTime? @map("last_viewed_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdBy    String?   @map("created_by") @db.Uuid
+
+  company Company @relation(fields: [companyId], references: [id])
+  project Project @relation(fields: [projectId], references: [id])
+
+  @@index([companyId, projectId])
+  @@map("client_links")
+}
+
 model PublicHoliday {
   id        String   @id @db.Uuid
   companyId String   @map("company_id") @db.Uuid

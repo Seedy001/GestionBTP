@@ -1,5 +1,5 @@
-import { lazy, useEffect } from 'react';
-import { Navigate, Route, Routes } from 'react-router';
+import { Suspense, lazy, useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { AppLayout } from '../components/AppLayout';
 import { AttendancePage } from '../features/attendance/AttendancePage';
 import { LoginPage } from '../features/auth/LoginPage';
@@ -71,7 +71,33 @@ const CatalogPage = lazy(() =>
   import('../features/stock/CatalogPage').then((m) => ({ default: m.CatalogPage })),
 );
 
+// Avancement et page du client (étape 7).
+const ClientLinksPage = lazy(() =>
+  import('../features/client/ClientLinksPage').then((m) => ({ default: m.ClientLinksPage })),
+);
+const ClientPage = lazy(() =>
+  import('../features/client/ClientPage').then((m) => ({ default: m.ClientPage })),
+);
+
+/**
+ * La page du client (lien « /suivi/… » envoyé par l'entreprise) s'ouvre sans compte : elle
+ * * passe avant la connexion et ne démarre pas la synchronisation.
+ */
 export function App() {
+  const { pathname } = useLocation();
+  if (pathname.startsWith('/suivi/')) {
+    return (
+      <Suspense fallback={null}>
+        <Routes>
+          <Route path="/suivi/:token" element={<ClientPage />} />
+        </Routes>
+      </Suspense>
+    );
+  }
+  return <StaffApp />;
+}
+
+function StaffApp() {
   const { status } = useSession();
 
   // La synchronisation automatique vit aussi longtemps que l'application.
@@ -92,6 +118,7 @@ export function App() {
           <Route path="photos" element={<PhotosPage />} />
           <Route path="reserves" element={<PunchListPage />} />
           <Route path="planning" element={<PlanningPage />} />
+          <Route path="suivi-client" element={<ClientLinksPage />} />
           <Route path="chantiers" element={<ProjectsPage />} />
           <Route path="chantiers/nouveau" element={<ProjectFormPage />} />
           <Route path="chantiers/:id" element={<ProjectFormPage />} />

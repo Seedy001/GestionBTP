@@ -68,8 +68,8 @@ dans les réglages sans être utilisés.
     affectation ou affectation retirée), le téléphone efface les lignes qui n'ont pas de saisie
     en attente et repart du début. Effet de la mise à jour : chaque téléphone déjà utilisé refait
     une synchronisation complète une fois (aucune empreinte enregistrée).
-14. **Rôle client (viewer).** Il ne se connecte pas à l'application : il consultera des liens de
-    lecture (Phase 6).
+14. **Rôle client (viewer).** Il ne se connecte pas à l'application : il consulte un lien de
+    lecture envoyé par l'entreprise (étape 7, hypothèses n° 75 à 79).
 15. **Pas de rotation du jeton de rafraîchissement.** Sur un réseau instable, une réponse perdue
     pendant la rotation déconnecterait l'utilisateur à tort. En contrepartie : expiration
     glissante, jeton lié à l'appareil, révocation immédiate.
@@ -288,6 +288,43 @@ Mode d'emploi complet : [EXPLOITATION.md](EXPLOITATION.md).
 70. **Commande au fournisseur** : hors de l'application. « Validée » veut dire que le bureau
     s'occupe de la commande ; l'application ne l'envoie pas au fournisseur.
 
+## Choix de l'étape 7 (avancement par lot, page du client) — DÉCISION
+
+71. **Avancement en quantités, au choix par lot** : le bureau donne à un lot une unité (m², m³,
+    mètre linéaire, unité, kilo, tonne) et une quantité prévue. Le chef de chantier relève
+    alors la quantité faite **cumulée** depuis le début du lot ; sans unité, le lot reste
+    suivi en %. Quantités à 3 décimales au plus, aucun prix.
+72. **Le % se calcule à la lecture** : pour un lot suivi en quantités, l'avancement d'un
+    relevé = quantité faite ÷ quantité prévue (plafonné à 100 %). Si le bureau revoit la
+    quantité prévue, l'avancement des anciens relevés change avec elle. Le téléphone envoie
+    aussi le % pour les versions qui ne connaissent pas les quantités. L'alerte de retard
+    (seuil n° 7) se lit sur ce %.
+73. **Validation des relevés par le bureau** : patron ou conducteur de travaux, en ligne
+    (écran Planning). Un relevé validé est verrouillé pour le chef de chantier ; le bureau
+    peut encore le corriger, avec une trace dans le journal d'audit.
+74. **« À vérifier » bloque la validation** (même règle que les pointages, n° 10) : deux
+    relevés différents du même lot le même jour gardent le plus avancé, en % comme en
+    quantité, et passent « à vérifier ». Le bureau confirme d'abord (« J'ai vérifié ce
+    relevé »), puis valide.
+75. **Le client ne voit que l'avancement validé** : page de lecture et PDF reprennent les
+    relevés validés seulement. Le PDF du bureau dit combien de relevés attendent encore.
+76. **Page du client par lien, sans compte** : le bureau crée un lien par personne
+    (maître d'ouvrage, architecte…) et l'envoie lui-même (WhatsApp, courriel). Le serveur ne
+    garde que l'empreinte (SHA-256) du jeton : le lien ne s'affiche qu'une fois ; perdu, on le
+    retire et on en crée un autre. Un lien retiré, ou celui d'un chantier supprimé, ne montre
+    plus rien. Le jeton est masqué dans les journaux de l'API. Pas de date d'expiration : à
+    valider avec Metsan.
+77. **Ce que voit le client** : nom de l'entreprise, chantier (nom, client, adresse, dates
+    prévues), avancement global (moyenne pondérée par l'importance des lots), et par lot :
+    % , quantité faite / prévue, dates prévues et un état « pas commencé / en cours /
+    terminé ». **Pas** d'état « en retard » ni d'écart avec le planning : à confirmer avec
+    Metsan. Jamais de montant, de nom d'ouvrier, de note du chef de chantier ni de réserve.
+78. **Photos montrées au client** : seulement celles que le bureau choisit (« Montrer au
+    client »), envoyées au serveur ; les 24 plus récentes sur la page, 8 dans le PDF. Le chef
+    de chantier ne peut pas les choisir.
+79. **Visites et débit** : la date de la dernière visite d'un lien est notée au plus une fois
+    par heure ; les adresses publiques acceptent 60 appels par minute.
+
 ## Limites connues de la Phase 0
 
 - 14 entités sont synchronisées (chantiers, lots, affectations d'utilisateurs et d'ouvriers,
@@ -298,6 +335,6 @@ Mode d'emploi complet : [EXPLOITATION.md](EXPLOITATION.md).
   jusqu'à ce que l'utilisateur la renvoie ou l'annule (retour à la version serveur, étape 1).
 - La validation des pointages se fait depuis « Aujourd'hui » → « Valider les pointages ». Un
   pointage « à vérifier » d'un jour passé se corrige dans l'écran de pointage (choix du jour).
-- Le JavaScript initial pèse environ 259 Ko gzip pour un budget de 300 Ko. Les écrans de
+- Le JavaScript initial pèse environ 261 Ko gzip pour un budget de 300 Ko. Les écrans de
   gestion (chantiers, ouvriers, comptes, paie, réglages) et ceux du chantier (journal, photos, réserves,
-  planning, stock) sont chargés à la demande, et gardés sur le téléphone pour le hors ligne.
+  planning, stock, page du client) sont chargés à la demande, et gardés sur le téléphone pour le hors ligne.

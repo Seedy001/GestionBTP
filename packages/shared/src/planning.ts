@@ -134,3 +134,91 @@ export function isDueSoon(dueDate: string | null | undefined, today: string, day
   const left = daysFrom(today, dueDate);
   return left >= 0 && left <= days;
 }
+
+// ---------------------------------------------------------------------------
+// Étape 7 : avancement en quantités, relevés validés, avancement du chantier
+// ---------------------------------------------------------------------------
+
+/** Ce qu'il faut d'un lot pour lire ses relevés en quantités. */
+export interface QuantityLot {
+  plannedQuantity?: number | null;
+}
+
+/** Ce qu'il faut d'un relevé pour en tirer un pourcentage. */
+export interface QuantityEntry {
+  percent: number;
+  quantity?: number | null;
+}
+
+/** Vrai si le lot se suit en quantités (quantité prévue renseignée et non nulle). */
+export function tracksQuantity(lot: QuantityLot): boolean {
+  return typeof lot.plannedQuantity === 'number' && lot.plannedQuantity > 0;
+}
+
+/** Pourcentage tiré d'une quantité faite : 0 à 100, une décimale. */
+export function percentFromQuantity(done: number, planned: number): number {
+  if (!(planned > 0)) return 0;
+  const percent = (Math.max(0, done) / planned) * 100;
+  return Math.min(100, Math.round(percent * 10) / 10);
+}
+
+/**
+ * Avancement d'un relevé, en %. Lot suivi en quantités et quantité relevée : le % vient de la
+ * quantité (une quantité prévue revue plus tard au bureau change donc l'avancement des anciens
+ * relevés). Sinon, le % saisi.
+ */
+export function entryPercent(lot: QuantityLot, entry: QuantityEntry): number {
+  if (tracksQuantity(lot) && typeof entry.quantity === 'number') {
+    return percentFromQuantity(entry.quantity, lot.plannedQuantity!);
+  }
+  return entry.percent;
+}
+
+/** Relevés d'un lot avec leur avancement recalculé, prêts pour `lotProgress` et `lotSchedule`. */
+export function progressPoints<
+  T extends QuantityEntry & { date: string; deletedAt?: string | null },
+>(lot: QuantityLot, entries: readonly T[]): (T & ProgressPoint)[] {
+  return entries.map((entry) => ({ ...entry, percent: entryPercent(lot, entry) }));
+}
+
+/** Quantité faite au dernier relevé (lot suivi en quantités), sinon `null`. */
+export function lastQuantity(
+  lot: QuantityLot,
+  entries: readonly (QuantityEntry & { date: string; deletedAt?: string | null })[],
+  today: string,
+): number | null {
+  if (!tracksQuantity(lot)) return null;
+  const last = entries
+    .filter((e) => !e.deletedAt && e.date <= today)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .at(-1);
+  if (!last) return 0;
+  return typeof last.quantity === 'number'
+    ? last.quantity
+    : Math.round(((last.percent * lot.plannedQuantity!) / 100) * 1000) / 1000;
+}
+
+/** Relevés validés par le bureau : les seuls montrés au client. */
+export function validatedOnly<T extends { validatedAt?: string | null }>(
+  entries: readonly T[],
+): T[] {
+  return entries.filter((e) => !!e.validatedAt);
+}
+
+/**
+ * Avancement global du chantier : moyenne des lots pondérée par leur poids (1 par défaut).
+ * Un lot de poids 0 ne compte pas ; sans lot qui compte, 0.
+ */
+export function projectPercent(
+  lots: readonly { weight?: number | null; percent: number }[],
+): number {
+  let total = 0;
+  let weights = 0;
+  for (const lot of lots) {
+    const weight = lot.weight ?? 1;
+    if (!(weight > 0)) continue;
+    total += lot.percent * weight;
+    weights += weight;
+  }
+  return weights > 0 ? Math.round((total / weights) * 10) / 10 : 0;
+}

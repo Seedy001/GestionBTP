@@ -7,6 +7,7 @@ import type { Role } from './roles';
  * Phase 0 : chantiers, lots, affectations, ouvriers et pointages.
  * Étape 5 : journal du jour, photos, réserves et relevés d'avancement des lots.
  * Étape 6 : matériaux, fournisseurs, mouvements de stock (livraisons, sorties) et demandes.
+ * Étape 7 : quantités prévues et faites par lot, validation des relevés, photos montrées au client.
  * Chaque étape suivante ajoute ses entités ici (une définition = un schéma de création,
  * un schéma de modification, une stratégie de conflit et des droits d'écriture).
  */
@@ -72,6 +73,19 @@ export const projectPatchSchema = atLeastOneField(projectCreateSchema.partial())
 // Lot
 // ---------------------------------------------------------------------------
 
+/** Unités d'un lot de travaux (étape 7). Mêmes noms que celles des matériaux. */
+export const LOT_UNITS = ['m2', 'm3', 'ml', 'unite', 'kg', 'tonne'] as const;
+export type LotUnit = (typeof LOT_UNITS)[number];
+
+/** Quantité d'ouvrage : trois décimales au plus (DECIMAL(14,3)), zéro compris. */
+const lotQuantity = z
+  .number()
+  .min(0)
+  .max(99_999_999)
+  .refine((value) => Math.abs(Math.round(value * 1000) - value * 1000) < 1e-6, {
+    message: 'trop_de_decimales',
+  });
+
 export const lotCreateSchema = z.strictObject({
   projectId: id,
   name: shortText,
@@ -84,6 +98,12 @@ export const lotCreateSchema = z.strictObject({
   /** Planning simple : dates prévues du lot (l'avancement réel vient des relevés). */
   plannedStart: isoDate.nullable().optional(),
   plannedEnd: isoDate.nullable().optional(),
+  /**
+   * Étape 7 : unité et quantité prévue du lot (« 450 m² d'enduit »). Avec les deux, le chef de
+   * chantier relève la quantité faite et l'avancement en découle ; sans elles, il relève un %.
+   */
+  unit: z.enum(LOT_UNITS).nullable().optional(),
+  plannedQuantity: lotQuantity.positive().nullable().optional(),
 });
 export const lotPatchSchema = atLeastOneField(lotCreateSchema.omit({ projectId: true }).partial());
 
@@ -203,9 +223,14 @@ export const photoCreateSchema = z.strictObject({
   takenAt: z.iso.datetime(),
   width: z.number().int().min(1).max(20000).nullable().optional(),
   height: z.number().int().min(1).max(20000).nullable().optional(),
+  /**
+   * Étape 7 : photo choisie par le bureau pour la page de lecture du client. Seuls le patron et
+   * le conducteur de travaux la posent (contrôlé par le serveur).
+   */
+  clientVisible: z.boolean().optional(),
 });
 export const photoPatchSchema = atLeastOneField(
-  photoCreateSchema.pick({ caption: true, lotId: true }).partial(),
+  photoCreateSchema.pick({ caption: true, lotId: true, clientVisible: true }).partial(),
 );
 
 // ---------------------------------------------------------------------------
@@ -236,16 +261,22 @@ export const punchItemPatchSchema = atLeastOneField(
 // Relevé d'avancement d'un lot (étape 5, planning)
 // ---------------------------------------------------------------------------
 
-/** Avancement CUMULÉ d'un lot à une date : un relevé par lot et par jour. */
+/**
+ * Avancement CUMULÉ d'un lot à une date : un relevé par lot et par jour.
+ * Étape 7 : `quantity` est la quantité faite cumulée (dans l'unité du lot). Quand le lot a une
+ * quantité prévue, c'est elle qui fait foi et le pourcentage en est tiré (`entryPercent`).
+ * Le bureau valide ensuite le relevé (route en ligne) ; seul un relevé validé va au client.
+ */
 export const progressEntryCreateSchema = z.strictObject({
   projectId: id,
   lotId: id,
   date: isoDate,
   percent: z.number().min(0).max(100),
+  quantity: lotQuantity.nullable().optional(),
   note: optionalText(500),
 });
 export const progressEntryPatchSchema = atLeastOneField(
-  progressEntryCreateSchema.pick({ percent: true, note: true }).partial(),
+  progressEntryCreateSchema.pick({ percent: true, quantity: true, note: true }).partial(),
 );
 
 // ---------------------------------------------------------------------------
@@ -420,7 +451,13 @@ export type PunchItemRow = RowMeta &
     /** Heure de levée, posée par le serveur quand la réserve passe à « levée ». */
     resolvedAt?: string | null;
   };
-export type ProgressEntryRow = RowMeta & z.infer<typeof progressEntryCreateSchema>;
+export type ProgressEntryRow = RowMeta &
+  z.infer<typeof progressEntryCreateSchema> & {
+    /** Vrai si le serveur a fusionné deux relevés différents du même jour : à vérifier. */
+    needsReview?: boolean;
+    /** Renseigné quand le bureau a validé le relevé (seuls les relevés validés vont au client). */
+    validatedAt?: string | null;
+  };
 export type MaterialRow = RowMeta & z.infer<typeof materialCreateSchema>;
 export type SupplierRow = RowMeta & z.infer<typeof supplierCreateSchema>;
 export type MaterialRequestRow = RowMeta &

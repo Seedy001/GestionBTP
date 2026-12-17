@@ -408,8 +408,8 @@
   },
   "finances": {
     "title": "Finances",
-    "emptyTitle": "Situations et dépenses arrivent bientôt",
-    "emptyBody": "Situations de travaux, dépenses et créances seront disponibles aux étapes 4 et 5.",
+    "emptyTitle": "Pas de factures ni de situations",
+    "emptyBody": "ChantierFacile se concentre sur le chantier : la facturation et les paiements des clients restent dans votre logiciel de comptabilité.",
     "restrictedTitle": "Réservé au bureau",
     "restrictedBody": "Les montants ne sont pas visibles avec votre profil.",
     "payroll": "Paie des ouvriers",
@@ -436,7 +436,8 @@
       "accounts": "Comptes",
       "company": "Entreprise et paie",
       "holidays": "Jours fériés",
-      "rejections": "Saisies refusées"
+      "rejections": "Saisies refusées",
+      "clientLinks": "Page du client"
     }
   },
   "storage": {
@@ -911,7 +912,11 @@
     "emptyTitle": "Pas encore de photo",
     "emptyBody": "Les photos prises sur ce chantier, par vous ou vos collègues, apparaîtront ici.",
     "more_one": "{{count}} photo plus ancienne n'est pas affichée.",
-    "more_other": "{{count}} photos plus anciennes ne sont pas affichées."
+    "more_other": "{{count}} photos plus anciennes ne sont pas affichées.",
+    "client": "Client",
+    "showToClient": "Montrer au client",
+    "hideFromClient": "Ne plus montrer au client",
+    "shownToClient": "Cette photo est visible sur la page du client et dans le PDF d'avancement."
   },
   "punch": {
     "title": "Réserves",
@@ -962,7 +967,6 @@
     "percentInvalid": "Indiquez un pourcentage entre 0 et 100.",
     "record": "Enregistrer l'avancement",
     "recorded": "Avancement enregistré : {{percent}} %. Il part au serveur dès qu'il y a du réseau.",
-    "editDates": "Changer les dates prévues",
     "plannedStart": "Début prévu",
     "plannedEnd": "Fin prévue",
     "datesInvalid": "La fin doit venir après le début.",
@@ -974,6 +978,116 @@
       "done": "Terminé"
     },
     "emptyTitle": "Pas encore de lot",
-    "emptyBody": "Les lots se créent depuis la fiche du chantier, au bureau."
+    "emptyBody": "Les lots se créent depuis la fiche du chantier, au bureau.",
+    "editPlan": "Changer les dates ou la quantité prévue",
+    "unit": "Suivi de l'avancement",
+    "unitPercent": "En pourcentage",
+    "units": {
+      "m2": "En mètres carrés (m²)",
+      "m3": "En mètres cubes (m³)",
+      "ml": "En mètres linéaires (m)",
+      "unite": "En unités (u)",
+      "kg": "En kilos (kg)",
+      "tonne": "En tonnes (t)"
+    },
+    "plannedQuantity": "Quantité prévue ({{unit}})",
+    "plannedQuantityInvalid": "Indiquez une quantité prévue plus grande que 0 (3 décimales au plus).",
+    "quantityDone": "{{done}} {{unit}} faits sur {{planned}} {{unit}}",
+    "todayQuantity": "Quantité faite à ce jour ({{unit}})",
+    "todayQuantityHelp": "Total depuis le début du lot, sur {{planned}} {{unit}} prévus.",
+    "quantityInvalid": "Indiquez une quantité (chiffres, 3 décimales au plus).",
+    "recordedQuantity": "Avancement enregistré : {{quantity}} {{unit}}. Il part au serveur dès qu'il y a du réseau.",
+    "lockedToday": "Le relevé d'aujourd'hui est validé par le bureau. Pour le corriger, demandez au conducteur de travaux.",
+    "reading": {
+      "validated": "validé par le bureau",
+      "pending": "en attente de validation",
+      "review": "à vérifier par le bureau"
+    },
+    "validation": {
+      "title_one": "{{count}} relevé à valider",
+      "title_other": "{{count}} relevés à valider",
+      "help": "Seuls les relevés validés sont montrés au client. Une fois validé, le chef de chantier ne peut plus modifier le relevé.",
+      "review": "À vérifier : deux saisies différentes ce jour-là. La plus avancée a été gardée.",
+      "confirm": "J'ai vérifié ce relevé",
+      "confirmed": "Relevé vérifié. Il peut maintenant être validé.",
+      "validate_one": "Valider {{count}} relevé",
+      "validate_other": "Valider les {{count}} relevés",
+      "validated_one": "{{count}} relevé validé.",
+      "validated_other": "{{count}} relevés validés.",
+      "more_one": "Et {{count}} autre relevé, plus ancien.",
+      "more_other": "Et {{count}} autres relevés, plus anciens.",
+      "offline": "La validation se fait en ligne. Reconnectez-vous au réseau.",
+      "errors": {
+        "offline": "Pas de réseau. Réessayez une fois connecté.",
+        "needs_review": "Un relevé est à vérifier : confirmez-le d'abord.",
+        "forbidden": "Votre profil ne permet pas de valider les relevés.",
+        "unknown": "Validation impossible pour le moment. Réessayez."
+      }
+    },
+    "share": {
+      "title": "Partager l'avancement",
+      "help": "PDF de l'avancement validé, avec les photos choisies pour le client. Aucun montant.",
+      "fileTitle": "Avancement – {{name}}",
+      "clientLinks": "Page du client",
+      "clientLinksHelp": "Un lien à envoyer au maître d'ouvrage, sans compte à créer."
+    }
+  },
+  "clientLinks": {
+    "title": "Page du client",
+    "back": "Retour au planning",
+    "intro": "Le client ouvre un lien, sans compte : il voit l'avancement validé, le planning et les photos que vous avez choisies. Jamais de montant.",
+    "offline": "Les liens se créent en ligne. Reconnectez-vous au réseau.",
+    "label": "Pour qui ?",
+    "labelHelp": "Ex. : M. Diop, maître d'ouvrage. Un lien par personne, pour pouvoir le retirer.",
+    "create": "Créer un lien",
+    "createdTitle": "Lien pour {{label}}",
+    "createdHelp": "Envoyez-le maintenant : il ne sera plus affiché. Si vous le perdez, retirez-le et créez-en un autre.",
+    "share": "Envoyer",
+    "copy": "Copier",
+    "copied": "Copié",
+    "shareText": "Suivez l'avancement du chantier {{name}} :",
+    "listTitle": "Liens en service",
+    "createdOn": "Créé le {{date}}",
+    "lastViewed": "dernière visite le {{date}}",
+    "neverViewed": "pas encore ouvert",
+    "empty": "Aucun lien pour ce chantier.",
+    "revoke": "Retirer le lien",
+    "revokeTitle": "Retirer le lien de {{label}} ?",
+    "revokeBody": "Le lien ne s'ouvrira plus. Vous pourrez en créer un nouveau.",
+    "revoked": "Lien retiré.",
+    "unavailableTitle": "Page du client",
+    "restricted": "Réservé au patron et au conducteur de travaux.",
+    "errors": {
+      "offline": "Pas de réseau. Réessayez une fois connecté.",
+      "forbidden": "Votre profil ne permet pas de gérer les liens du client.",
+      "not_found": "Chantier ou lien introuvable.",
+      "unknown": "Action impossible pour le moment. Réessayez."
+    }
+  },
+  "clientPage": {
+    "title": "Avancement du chantier",
+    "client": "Pour {{name}}",
+    "overall": "Avancement global : {{percent}} %",
+    "overallLabel": "Avancement global du chantier",
+    "lastValidated": "D'après les relevés validés par l'entreprise, le dernier le {{date}}.",
+    "noneValidated": "Pas encore de relevé validé par l'entreprise.",
+    "lots": "Par lot",
+    "states": {
+      "upcoming": "Pas commencé",
+      "in_progress": "En cours",
+      "done": "Terminé"
+    },
+    "photos": "Photos du chantier",
+    "pdf": "Télécharger le PDF",
+    "pdfError": "PDF impossible à préparer pour le moment. Réessayez.",
+    "footer": "Page mise à jour le {{date}}.",
+    "errors": {
+      "not_foundTitle": "Lien plus valable",
+      "not_found": "Ce lien a été retiré ou n'existe pas. Demandez un nouveau lien à l'entreprise.",
+      "offlineTitle": "Pas de réseau",
+      "offline": "Reconnectez-vous puis rechargez la page.",
+      "unknownTitle": "Page indisponible",
+      "unknown": "Réessayez dans quelques minutes."
+    }
   }
 }

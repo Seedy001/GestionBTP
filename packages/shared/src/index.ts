@@ -1,5 +1,6 @@
 export * from './attendance';
 export * from './auth';
+export * from './client';
 export * from './company';
 export * from './entities';
 export * from './format';

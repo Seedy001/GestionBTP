@@ -1,6 +1,6 @@
 import type { PhotoRow } from '@chantier/shared';
-import { Camera, CloudOff, ImageOff } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { Camera, CloudOff, Eye, ImageOff } from 'lucide-react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type PreparedPhoto, preparePhoto } from '../../lib/photos';
 import { syncClient } from '../../sync/runtime';
@@ -13,10 +13,13 @@ export function PhotoThumb({
   photo,
   className = '',
   onOpen,
+  shownToClient = false,
 }: {
   photo: Pick<PhotoRow, 'id' | 'caption' | 'uploadStatus' | 'serverSeq'>;
   className?: string;
   onOpen?: () => void;
+  /** Photo choisie par le bureau pour la page du client (étape 7). */
+  shownToClient?: boolean;
 }) {
   const { t } = useTranslation();
   const [url, setUrl] = useState<string | null>(null);
@@ -63,6 +66,12 @@ export function PhotoThumb({
           className="absolute inset-0 m-auto size-8 text-muted"
         />
       )}
+      {shownToClient && (
+        <span className="absolute bottom-1 left-1 flex items-center gap-1 rounded-full bg-ink px-2 py-0.5 text-xs font-bold text-white">
+          <Eye aria-hidden="true" className="size-3.5" />
+          {t('photos.client')}
+        </span>
+      )}
       {pending && (
         <span className="absolute top-1 right-1 flex items-center gap-1 rounded-full bg-warn px-2 py-0.5 text-xs font-bold text-white">
           <CloudOff aria-hidden="true" className="size-3.5" />
@@ -73,13 +82,15 @@ export function PhotoThumb({
   );
 }
 
-/** Photo agrandie, avec sa légende. */
+/** Photo agrandie, avec sa légende (et, pour le bureau, ses actions). */
 export function PhotoViewer({
   photo,
   onClose,
+  children,
 }: {
   photo: Pick<PhotoRow, 'id' | 'caption' | 'uploadStatus' | 'serverSeq' | 'takenAt'>;
   onClose: () => void;
+  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -93,6 +104,7 @@ export function PhotoViewer({
         <PhotoThumb photo={photo} className="aspect-auto border-0 bg-transparent" />
       </div>
       {photo.caption && <p className="mt-3 text-lg font-semibold text-white">{photo.caption}</p>}
+      {children}
       <button
         type="button"
         onClick={onClose}

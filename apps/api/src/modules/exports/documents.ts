@@ -1,5 +1,7 @@
 import {
   type AttendanceStatus,
+  type ClientView,
+  type LotUnit,
   type PayPeriodDetail,
   type Weather,
   addDaysIso,
@@ -11,6 +13,7 @@ import {
   type Column,
   type DocumentHeader,
   type TableDocument,
+  formatQuantity,
   safeFileName,
 } from './table';
 
@@ -355,6 +358,96 @@ export function dailyReportDocument(input: DailyReportInput): TableDocument {
     signatures: ['Chef de chantier', 'Conducteur de travaux'],
     fileName: safeFileName(`journal-${input.projectName}-${input.date}`),
     sheetName: 'Journal',
+    generatedAt: input.generatedAt,
+  };
+}
+
+/** Unité d'un lot telle qu'on l'écrit sur un document. */
+export const LOT_UNIT_LABELS: Record<LotUnit, string> = {
+  m2: 'm²',
+  m3: 'm³',
+  ml: 'm',
+  unite: 'u',
+  kg: 'kg',
+  tonne: 't',
+};
+
+const CLIENT_STATE_LABELS: Record<ClientView['lots'][number]['state'], string> = {
+  upcoming: 'À venir',
+  in_progress: 'En cours',
+  done: 'Terminé',
+};
+
+/** « 120 / 450 m² », ou vide pour un lot suivi en %. */
+export function quantityText(lot: ClientView['lots'][number]): string {
+  if (lot.plannedQuantity === null || lot.doneQuantity === null) return '';
+  const unit = lot.unit ? ` ${LOT_UNIT_LABELS[lot.unit]}` : '';
+  return `${formatQuantity(lot.doneQuantity)} / ${formatQuantity(lot.plannedQuantity)}${unit}`;
+}
+
+export interface ProgressDocumentInput {
+  header: DocumentHeader;
+  view: ClientView;
+  /** Relevés pas encore validés (document du bureau) ; `null` sur le document du client. */
+  pendingEntries: number | null;
+  photos: { data: Buffer; caption: string }[];
+  generatedAt: Date;
+}
+
+/**
+ * Avancement du chantier par lot, à partager avec le client : relevés validés seulement,
+ * quantités faites et prévues, dates prévues, photos choisies par le bureau. Aucun montant.
+ */
+export function progressDocument(input: ProgressDocumentInput): TableDocument {
+  const { view } = input;
+  const notes = [
+    view.lastValidatedDate
+      ? `Avancement d'après les relevés validés par l'entreprise, le dernier le ${formatDate(view.lastValidatedDate)}.`
+      : "Aucun relevé d'avancement validé pour l'instant.",
+    'Avancement global : moyenne des lots pondérée par leur importance.',
+  ];
+  if (input.pendingEntries) {
+    notes.push(
+      `${input.pendingEntries} relevé(s) pas encore validé(s) par le bureau : non repris ici (document interne).`,
+    );
+  }
+  const period =
+    view.project.plannedStart && view.project.plannedEnd
+      ? `Prévu du ${formatDate(view.project.plannedStart)} au ${formatDate(view.project.plannedEnd)}`
+      : null;
+  return {
+    header: input.header,
+    title: 'Avancement du chantier',
+    subtitle: [
+      `Chantier : ${view.project.name}`,
+      ...(view.project.clientName ? [`Maître d'ouvrage : ${view.project.clientName}`] : []),
+      ...(period ? [period] : []),
+      `Avancement global : ${formatQuantity(view.percent)} %`,
+    ],
+    columns: [
+      { label: 'Lot', width: 5 },
+      { label: 'Fait / prévu', width: 3 },
+      { label: 'Avancement', width: 2 },
+      { label: 'État', width: 2 },
+      { label: 'Début prévu', width: 2 },
+      { label: 'Fin prévue', width: 2 },
+    ],
+    rows:
+      view.lots.length > 0
+        ? view.lots.map((lot) => [
+            lot.name,
+            quantityText(lot),
+            `${formatQuantity(lot.percent)} %`,
+            CLIENT_STATE_LABELS[lot.state],
+            lot.plannedStart ? formatDate(lot.plannedStart) : '',
+            lot.plannedEnd ? formatDate(lot.plannedEnd) : '',
+          ])
+        : [['Aucun lot', '', '', '', '', '']],
+    notes,
+    images: input.photos,
+    landscape: false,
+    fileName: safeFileName(`avancement-${view.project.name}-${view.generatedAt.slice(0, 10)}`),
+    sheetName: 'Avancement',
     generatedAt: input.generatedAt,
   };
 }
