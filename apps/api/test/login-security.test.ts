@@ -83,9 +83,9 @@ describe('blocage après des mots de passe faux', () => {
     await http(ctx)
       .patch(`/users/${foreman.userId}`)
       .set(bearer(owner.token))
-      .send({ password: 'nouveau-depart-42' })
+      .send({ password: 'Nouveau-depart-42' })
       .expect(200);
-    await login(ctx, foreman.username, 'nouveau-depart-42');
+    await login(ctx, foreman.username, 'Nouveau-depart-42');
   });
 
   it('ne compte rien pour un nom inconnu (pas de compte à bloquer)', async () => {
@@ -129,21 +129,47 @@ describe('mot de passe hors de la règle (comptes plus anciens)', () => {
     await http(ctx)
       .post('/auth/password/change')
       .set(bearer(token))
-      .send({ currentPassword: 'faux-faux-1', password: 'beton-arme-2027' })
+      .send({ currentPassword: 'faux-faux-1', password: 'Beton-arme-2027' })
       .expect(400);
 
     await http(ctx)
       .post('/auth/password/change')
       .set(bearer(token))
-      .send({ currentPassword: 'chantier', password: 'beton-arme-2027' })
+      .send({ currentPassword: 'chantier', password: 'Beton-arme-2027' })
       .expect(200);
     // La même session devient normale.
     await http(ctx).get('/sync/pull').set(bearer(token)).expect(200);
 
-    const again = await tryLogin(foreman.username, 'beton-arme-2027', 'appareil-essai-2');
+    const again = await tryLogin(foreman.username, 'Beton-arme-2027', 'appareil-essai-2');
     expect(again.status).toBe(200);
     expect(again.body.passwordChangeRequired).toBeUndefined();
     expect(await ctx.prisma.auditLog.count({ where: { action: 'password.changed' } })).toBe(1);
+  });
+
+  it('un mot de passe sans majuscule, accepté avant, doit aussi être changé', async () => {
+    const foreman = await addUser(ctx, owner, 'foreman');
+    // Suivait la première règle de l'étape 9 (lettres et chiffres), pas celle de la majuscule.
+    await ctx.prisma.user.update({
+      where: { id: foreman.userId },
+      data: { passwordHash: await hashPassword('beton-arme-2027') },
+    });
+    const res = await tryLogin(foreman.username, 'beton-arme-2027').expect(200);
+    expect(res.body.passwordChangeRequired).toBe(true);
+    const token = res.body.accessToken as string;
+    await http(ctx).get('/sync/pull').set(bearer(token)).expect(403);
+
+    const noUppercase = await http(ctx)
+      .post('/auth/password/change')
+      .set(bearer(token))
+      .send({ currentPassword: 'beton-arme-2027', password: 'mortier-joint-88' })
+      .expect(400);
+    expect(noUppercase.body.error.code).toBe('password_needs_uppercase');
+    await http(ctx)
+      .post('/auth/password/change')
+      .set(bearer(token))
+      .send({ currentPassword: 'beton-arme-2027', password: 'Mortier-joint-88' })
+      .expect(200);
+    await http(ctx).get('/sync/pull').set(bearer(token)).expect(200);
   });
 
   it('le renouvellement d’une session limitée la garde limitée', async () => {
@@ -178,6 +204,7 @@ describe('règle du mot de passe et nom d’utilisateur à la création', () => 
     ['court1', 'password_too_short'],
     ['seulementdeslettres', 'password_needs_letter_and_digit'],
     ['12345678901', 'password_needs_letter_and_digit'],
+    ['chantier2026', 'password_needs_uppercase'],
     ['Azerty1234', 'password_too_common'],
   ])('refuse le mot de passe « %s » (%s)', async (password, code) => {
     const res = await create({ password }).expect(400);
@@ -188,7 +215,7 @@ describe('règle du mot de passe et nom d’utilisateur à la création', () => 
     const named = await create({ username: 'moussa.diop', password: 'Moussa.Diop-99' }).expect(400);
     expect(named.body.error.code).toBe('password_contains_identity');
     const phone = nextPhone();
-    const withPhone = await create({ phone, password: `tel${phone.slice(-9)}` }).expect(400);
+    const withPhone = await create({ phone, password: `Tel${phone.slice(-9)}` }).expect(400);
     expect(withPhone.body.error.code).toBe('password_contains_identity');
   });
 

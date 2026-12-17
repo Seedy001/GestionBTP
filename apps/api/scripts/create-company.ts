@@ -21,7 +21,7 @@ async function readPassword(): Promise<string> {
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: false });
   if (process.stdin.isTTY) {
     process.stdout.write(
-      'Mot de passe du patron (10 caractères minimum, lettres et chiffres, non affiché) : ',
+      'Mot de passe du patron (10 caractères minimum, lettres, chiffres et une majuscule, non affiché) : ',
     );
     process.stdin.setRawMode(true);
     return new Promise((resolve) => {

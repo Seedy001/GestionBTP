@@ -327,7 +327,7 @@ Mode d'emploi complet : [EXPLOITATION.md](EXPLOITATION.md).
 79. **Visites et débit** : la date de la dernière visite d'un lien est notée au plus une fois
     par heure ; les adresses publiques acceptent 60 appels par minute.
 
-## Choix de l'étape 9 (connexion et mot de passe) — DÉCISION, sauf n° 82 À VALIDER
+## Choix de l'étape 9 (connexion et mot de passe) — DÉCISION
 
 Décision de Metsan, 17 décembre 2026 : le wolof et « un même numéro dans plusieurs
 entreprises » sont retirés. Chaque employé se connecte avec son propre nom d'utilisateur, car
@@ -343,11 +343,13 @@ un numéro de téléphone est facile à deviner ; et le mot de passe doit suivre
     `utilisateur`, et un compte effacé `efface-<id>`. Les téléphones déjà connectés le restent.
     Le patron voit le nom de chacun dans Comptes et le leur donne ; chacun le voit aussi dans
     « Plus ».
-82. **Règle du mot de passe — À VALIDER (Metsan).** 10 caractères au moins, au moins une lettre
-    et au moins un chiffre ; refusé s'il fait partie d'une liste d'une trentaine de mots de
-    passe très courants (`azerty1234`, `senegal123`, `chantier1234`…) ou n'est qu'un caractère
-    répété, ou s'il contient le nom d'utilisateur ou le numéro de téléphone. Pas de majuscule
-    ni de symbole obligatoire, pour rester facile à taper sur un téléphone de chantier. La même
+82. **Règle du mot de passe — DÉCISION (Metsan, 17 déc. 2026 : « ajouter juste majuscule »).**
+    10 caractères au moins, au moins une lettre, au moins un chiffre et au moins une majuscule ;
+    refusé s'il fait partie d'une liste d'une trentaine de mots de passe très courants
+    (`azerty1234`, `senegal123`, `chantier1234`…, comparés sans tenir compte des majuscules) ou
+    n'est qu'un caractère répété, ou s'il contient le nom d'utilisateur ou le numéro de
+    téléphone. Pas de symbole obligatoire, pour rester facile à taper sur un téléphone de
+    chantier. Un mot de passe choisi avant la majuscule est traité comme au n° 83. La même
     règle s'applique partout : création d'un compte, changement par le patron, mot de passe
     oublié, inscription, script de l'exploitant. Le téléphone dit précisément ce qui manque.
 83. **Ancien mot de passe hors règle.** Le compte continue de marcher. À la prochaine connexion
